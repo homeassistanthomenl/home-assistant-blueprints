@@ -18,7 +18,7 @@ Import-URL: https://github.com/homeassistanthomenl/home-assistant-blueprints/blo
 
 1. Ga in Home Assistant naar **Instellingen → Automatiseringen en scènes → Blueprints**.
 2. Klik op **Importeer blueprint**.
-3. Plak de directe (raw) link naar `slim_huis_gezondheidscheck.yaml` in het veld **URL van de blueprint** en klik op **Voorbeeld**.
+3. Plak de Import-URL hierboven in het veld **URL van de blueprint** en klik op **Voorbeeld**.
 4. *(Optioneel)* Klap **Blueprintinhoud** open om de YAML te bekijken (dit veld is alleen-lezen; direct YAML plakken kan in Home Assistant 2026.12 niet via het importvenster).
 5. Klik op **Importeer blueprint**.
 6. Klik bij **Slim Huis Gezondheidscheck** op **Automatisering aanmaken**.
