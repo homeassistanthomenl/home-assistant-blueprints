@@ -1,0 +1,466 @@
+blueprint:
+  name: Slim Huis Gezondheidscheck
+  description: >-
+    Controleert op een vast moment of je slimme huis gezond draait:
+    batterijen die bijna leeg of kritiek laag zijn én apparaten of sensoren
+    die offline zijn. Bundelt alles in één overzichtelijke Nederlandse
+    melding, zonder extra Marketplace-integraties.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/slim-huis-gezondheidscheck/slim_huis_gezondheidscheck.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    planning:
+      name: Planning en aanwezigheid
+      icon: mdi:calendar-clock
+      description: Bepaal wanneer de controle draait en of iemand thuis moet zijn.
+      input:
+        controle_tijd:
+          name: Controletijdstip
+          description: Op welk tijdstip wordt de gezondheidscheck uitgevoerd?
+          default: "09:00:00"
+          selector:
+            time: {}
+        dagen:
+          name: Dagen van de week
+          description: Op welke dagen mag de controle draaien?
+          default:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Maandag
+                  value: mon
+                - label: Dinsdag
+                  value: tue
+                - label: Woensdag
+                  value: wed
+                - label: Donderdag
+                  value: thu
+                - label: Vrijdag
+                  value: fri
+                - label: Zaterdag
+                  value: sat
+                - label: Zondag
+                  value: sun
+        alleen_indien_thuis:
+          name: Alleen melden als iemand thuis is
+          description: >-
+            Sla de melding over als er niemand thuis is (zone.home).
+            Handig om onderweg of op vakantie geen onderhoudsmeldingen te krijgen.
+          default: false
+          selector:
+            boolean: {}
+
+    batterij_instellingen:
+      name: Batterijcontrole
+      icon: mdi:battery-alert
+      description: Stel de drempelwaarden in voor bijna lege en kritieke batterijen.
+      input:
+        controleer_batterijen:
+          name: Batterijen controleren
+          description: >-
+            Controleert alle batterijsensoren (zowel percentages als
+            waarschuwingen voor bijna lege batterijen).
+          default: true
+          selector:
+            boolean: {}
+        batterij_drempel:
+          name: Waarschuwingsdrempel (%)
+          description: Batterijen op of onder dit percentage worden gemeld als bijna leeg.
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 80
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        kritieke_drempel:
+          name: Kritieke drempel (%)
+          description: >-
+            Batterijen op of onder dit percentage worden bovenaan als kritiek
+            gemarkeerd.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 50
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        neem_telefoons_mee:
+          name: Telefoons en tablets (Companion App) meenemen
+          description: >-
+            Batterijen van telefoons en tablets uit de Companion App worden
+            standaard overgeslagen, zodat je niet elke ochtend een melding over
+            je eigen telefoon krijgt.
+          default: false
+          selector:
+            boolean: {}
+
+    offline_instellingen:
+      name: Offline apparaten en sensoren
+      icon: mdi:lan-disconnect
+      description: >-
+        Detecteer apparaten of sensoren die niet bereikbaar zijn. Meerdere
+        offline sensoren van hetzelfde apparaat worden samengevoegd tot één
+        regel met de apparaatnaam.
+      collapsed: true
+      input:
+        controleer_offline:
+          name: Offline apparaten controleren
+          description: >-
+            Meld apparaten en sensoren die niet bereikbaar zijn. Verborgen
+            entiteiten en restanten van verwijderde integraties worden
+            automatisch overgeslagen.
+          default: true
+          selector:
+            boolean: {}
+        inclusief_unknown:
+          name: Ook onbekende status meenemen
+          description: >-
+            Neem ook sensoren met een onbekende status (unknown) mee. Laat dit
+            uit als je sensoren hebt die soms bewust nog geen waarde hebben.
+          default: false
+          selector:
+            boolean: {}
+        offline_domeinen:
+          name: Te controleren soorten apparaten
+          description: Kies welke soorten apparaten en sensoren op offline-status worden gecontroleerd.
+          default:
+            - sensor
+            - binary_sensor
+            - light
+            - switch
+            - climate
+            - cover
+            - lock
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Sensoren (sensor)
+                  value: sensor
+                - label: Aan/uit-sensoren, zoals deur- en bewegingssensoren (binary_sensor)
+                  value: binary_sensor
+                - label: Verlichting (light)
+                  value: light
+                - label: Schakelaars en slimme stekkers (switch)
+                  value: switch
+                - label: Klimaat en thermostaten (climate)
+                  value: climate
+                - label: Zonwering en gordijnen (cover)
+                  value: cover
+                - label: Sloten (lock)
+                  value: lock
+                - label: Ventilatoren (fan)
+                  value: fan
+                - label: Mediaspelers (media_player)
+                  value: media_player
+        max_offline_regels:
+          name: Maximaal aantal offline regels in melding
+          description: >-
+            Voorkomt te lange meldingen als bijvoorbeeld een hele hub of bridge
+            tijdelijk wegvalt.
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 100
+              step: 5
+              mode: box
+
+    uitsluitingen:
+      name: Uitsluitingen
+      icon: mdi:filter-off-outline
+      description: >-
+        Sluit entiteiten of labels uit die je bewust niet wilt bewaken
+        (bijvoorbeeld seizoensverlichting of een uitgezette tv).
+      collapsed: true
+      input:
+        uitgesloten_entiteiten:
+          name: Uitgesloten entiteiten
+          description: Deze entiteiten worden overgeslagen bij zowel batterij- als offline-controle.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        uitgesloten_labels:
+          name: Uitgesloten labels
+          description: >-
+            Apparaten en entiteiten met een van deze labels worden overgeslagen.
+          default: []
+          selector:
+            label:
+              multiple: true
+
+    meldingen:
+      name: Meldingen en acties
+      icon: mdi:bell-ring-outline
+      description: Kies op welke manier je het overzicht ontvangt.
+      input:
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          description: >-
+            Toont een overzichtelijke melding in het meldingenpaneel van Home
+            Assistant en ruimt deze automatisch weer op zodra alles gezond is.
+          default: true
+          selector:
+            boolean: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten. Het overzicht wordt automatisch als platte
+            tekst zonder opmaaktekens verstuurd.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        meld_als_alles_goed_is:
+          name: Ook melden als alles in orde is
+          description: >-
+            Stuur een korte bevestiging wanneer er geen lege batterijen en geen
+            offline apparaten zijn gevonden. Handig bij testen of een wekelijkse check.
+          default: false
+          selector:
+            boolean: {}
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Voeg hier optioneel eigen acties toe, zoals een spraakmelding op een
+            speaker. Beschikbare variabelen: {{ rapport_titel }},
+            {{ rapport_bericht }} (met opmaak) en {{ rapport_bericht_plat }}
+            (platte tekst).
+          default: []
+          selector:
+            action: {}
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: time
+    at: !input controle_tijd
+
+conditions:
+  - condition: time
+    weekday: !input dagen
+  - condition: template
+    value_template: >-
+      {% set alleen_thuis = alleen_indien_thuis_in %}
+      {{ (not alleen_thuis) or (states('zone.home') | int(0) > 0) }}
+
+variables:
+  alleen_indien_thuis_in: !input alleen_indien_thuis
+  controleer_batterijen_in: !input controleer_batterijen
+  batterij_drempel_in: !input batterij_drempel
+  kritieke_drempel_in: !input kritieke_drempel
+  neem_telefoons_mee_in: !input neem_telefoons_mee
+  controleer_offline_in: !input controleer_offline
+  inclusief_unknown_in: !input inclusief_unknown
+  offline_domeinen_in: !input offline_domeinen
+  max_offline_regels_in: !input max_offline_regels
+  uitgesloten_entiteiten_in: !input uitgesloten_entiteiten
+  uitgesloten_labels_in: !input uitgesloten_labels
+  stuur_ha_melding_in: !input stuur_ha_melding
+  meldings_apparaten_in: !input meldings_apparaten
+  meld_als_alles_goed_is_in: !input meld_als_alles_goed_is
+
+  melding_id: >-
+    slim_huis_gezondheidscheck_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+
+  analyse: >-
+    {% set drempel = batterij_drempel_in | float(20) %}
+    {% set kritiek_max = [kritieke_drempel_in | float(10), drempel] | min %}
+    {% set excl_ent = uitgesloten_entiteiten_in if uitgesloten_entiteiten_in is iterable and uitgesloten_entiteiten_in is not string else ([uitgesloten_entiteiten_in] if uitgesloten_entiteiten_in else []) %}
+    {% set excl_lbl = uitgesloten_labels_in if uitgesloten_labels_in is iterable and uitgesloten_labels_in is not string else ([uitgesloten_labels_in] if uitgesloten_labels_in else []) %}
+    {% set domeinen = offline_domeinen_in if offline_domeinen_in is iterable and offline_domeinen_in is not string else [] %}
+    {% set offline_statussen = ['unavailable', 'unknown'] if inclusief_unknown_in else ['unavailable'] %}
+    {% set mobiele_entiteiten = integration_entities('mobile_app') | list %}
+    {% set ns = namespace(
+      kritiek=[],
+      laag=[],
+      binair_ruw=[],
+      gemelde_batt_apparaten=[],
+      offline_apparaten={},
+      offline_los=[]
+    ) %}
+
+    {% for s in states %}
+      {% set eid = s.entity_id %}
+      {% set is_restored = s.attributes.get('restored', false) %}
+      {% set is_hidden = is_hidden_entity(eid) %}
+      {% if not is_restored and not is_hidden %}
+        {% set dev_id = device_id(eid) %}
+        {% set uitgesloten = eid in excl_ent %}
+        {% if not uitgesloten and excl_lbl | count > 0 %}
+          {% set ent_labels = labels(eid) | list %}
+          {% set dev_labels = labels(dev_id) | list if dev_id else [] %}
+          {% set alle_labels = ent_labels + dev_labels %}
+          {% if alle_labels | select('in', excl_lbl) | list | count > 0 %}
+            {% set uitgesloten = true %}
+          {% endif %}
+        {% endif %}
+
+        {% if not uitgesloten %}
+          {% set dc = s.attributes.get('device_class', '') %}
+          {% set naam = s.attributes.get('friendly_name', eid) %}
+
+          {% if controleer_batterijen_in and (neem_telefoons_mee_in or eid not in mobiele_entiteiten) %}
+            {% if s.domain == 'sensor' and dc == 'battery' and is_number(s.state) %}
+              {% set val = s.state | float %}
+              {% if val <= kritiek_max %}
+                {% set ns.kritiek = ns.kritiek + [{'naam': naam, 'waarde': val | round(0) | int, 'eid': eid}] %}
+                {% if dev_id %}
+                  {% set ns.gemelde_batt_apparaten = ns.gemelde_batt_apparaten + [dev_id] %}
+                {% endif %}
+              {% elif val <= drempel %}
+                {% set ns.laag = ns.laag + [{'naam': naam, 'waarde': val | round(0) | int, 'eid': eid}] %}
+                {% if dev_id %}
+                  {% set ns.gemelde_batt_apparaten = ns.gemelde_batt_apparaten + [dev_id] %}
+                {% endif %}
+              {% endif %}
+            {% elif s.domain == 'binary_sensor' and dc == 'battery' and s.state == 'on' %}
+              {% set ns.binair_ruw = ns.binair_ruw + [{'naam': naam, 'eid': eid, 'dev_id': dev_id}] %}
+            {% endif %}
+          {% endif %}
+
+          {% if controleer_offline_in and s.domain in domeinen and s.state in offline_statussen %}
+            {% if dev_id %}
+              {% set app_naam = device_name(dev_id) or naam %}
+              {% set bestaand = ns.offline_apparaten.get(dev_id) %}
+              {% set nieuwe_status = 'unavailable' if (s.state == 'unavailable' or (bestaand and bestaand.status == 'unavailable')) else 'unknown' %}
+              {% set ns.offline_apparaten = dict(ns.offline_apparaten, **{dev_id: {'naam': app_naam, 'status': nieuwe_status}}) %}
+            {% else %}
+              {% set ns.offline_los = ns.offline_los + [{'naam': naam, 'status': s.state}] %}
+            {% endif %}
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+
+    {% set binair_gefilterd = namespace(items=[]) %}
+    {% for b in ns.binair_ruw %}
+      {% if not b.dev_id or b.dev_id not in ns.gemelde_batt_apparaten %}
+        {% set binair_gefilterd.items = binair_gefilterd.items + [{'naam': b.naam, 'eid': b.eid}] %}
+      {% endif %}
+    {% endfor %}
+
+    {% set offline_totaal = (ns.offline_apparaten.values() | list) + ns.offline_los %}
+
+    {{ {
+      'kritiek': ns.kritiek | sort(attribute='waarde'),
+      'laag': ns.laag | sort(attribute='waarde'),
+      'binair': binair_gefilterd.items | sort(attribute='naam'),
+      'offline': offline_totaal | sort(attribute='naam')
+    } }}
+
+  aantal_kritieke_batterijen: "{{ analyse.kritiek | count }}"
+  aantal_lage_batterijen: "{{ analyse.laag | count }}"
+  aantal_binaire_batterijen: "{{ analyse.binair | count }}"
+  aantal_offline: "{{ analyse.offline | count }}"
+  totaal_problemen: >-
+    {{ (analyse.kritiek | count) + (analyse.laag | count) + (analyse.binair | count) + (analyse.offline | count) }}
+  heeft_problemen: "{{ totaal_problemen | int > 0 }}"
+
+  rapport_titel: >-
+    {% if heeft_problemen %}
+      Slim Huis Gezondheidscheck: {{ totaal_problemen }} aandachtspunt{{ '' if (totaal_problemen | int) == 1 else 'en' }}
+    {% else %}
+      Slim Huis Gezondheidscheck: alles in orde
+    {% endif %}
+
+  rapport_bericht: >-
+    {% if not heeft_problemen %}
+      Alles draait naar behoren. Er zijn geen bijna lege batterijen en geen offline apparaten gevonden.
+    {% else %}
+      {% set blokken = namespace(items=[]) %}
+      {% if analyse.kritiek | count > 0 %}
+        {% set regels = namespace(r=['**Kritieke batterijen (<= ' ~ ([kritieke_drempel_in | int, batterij_drempel_in | int] | min) ~ '%)**']) %}
+        {% for item in analyse.kritiek %}
+          {% set regels.r = regels.r + ['- ' ~ item.naam ~ ' (' ~ item.waarde ~ '%)'] %}
+        {% endfor %}
+        {% set blokken.items = blokken.items + [regels.r | join('\n')] %}
+      {% endif %}
+      {% if analyse.laag | count > 0 %}
+        {% set regels = namespace(r=['**Bijna lege batterijen (<= ' ~ (batterij_drempel_in | int) ~ '%)**']) %}
+        {% for item in analyse.laag %}
+          {% set regels.r = regels.r + ['- ' ~ item.naam ~ ' (' ~ item.waarde ~ '%)'] %}
+        {% endfor %}
+        {% set blokken.items = blokken.items + [regels.r | join('\n')] %}
+      {% endif %}
+      {% if analyse.binair | count > 0 %}
+        {% set regels = namespace(r=['**Batterijwaarschuwing**']) %}
+        {% for item in analyse.binair %}
+          {% set regels.r = regels.r + ['- ' ~ item.naam ~ ' (batterij bijna leeg)'] %}
+        {% endfor %}
+        {% set blokken.items = blokken.items + [regels.r | join('\n')] %}
+      {% endif %}
+      {% if analyse.offline | count > 0 %}
+        {% set limiet = max_offline_regels_in | int(20) %}
+        {% set regels = namespace(r=['**Offline of onbereikbaar (' ~ (analyse.offline | count) ~ ')**']) %}
+        {% for item in analyse.offline[:limiet] %}
+          {% set status_label = 'onbekend' if item.status == 'unknown' else 'offline' %}
+          {% set regels.r = regels.r + ['- ' ~ item.naam ~ ' (' ~ status_label ~ ')'] %}
+        {% endfor %}
+        {% if analyse.offline | count > limiet %}
+          {% set rest = (analyse.offline | count) - limiet %}
+          {% set regels.r = regels.r + ['- ... en nog ' ~ rest ~ ' andere'] %}
+        {% endif %}
+        {% set blokken.items = blokken.items + [regels.r | join('\n')] %}
+      {% endif %}
+      {{ blokken.items | join('\n\n') }}
+    {% endif %}
+
+  rapport_bericht_plat: >-
+    {{ rapport_bericht | replace('**', '') }}
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ heeft_problemen or meld_als_alles_goed_is_in }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ stuur_ha_melding_in }}"
+            then:
+              - action: persistent_notification.create
+                data:
+                  notification_id: "{{ melding_id }}"
+                  title: "{{ rapport_titel | trim }}"
+                  message: "{{ rapport_bericht | trim }}"
+          - if:
+              - condition: template
+                value_template: >-
+                  {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+                  {{ lijst | count > 0 }}
+            then:
+              - action: notify.send_message
+                continue_on_error: true
+                target:
+                  entity_id: !input meldings_apparaten
+                data:
+                  title: "{{ rapport_titel | trim }}"
+                  message: "{{ rapport_bericht_plat | trim }}"
+          - sequence: !input extra_acties
+    default:
+      - if:
+          - condition: template
+            value_template: "{{ stuur_ha_melding_in }}"
+        then:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "{{ melding_id }}"

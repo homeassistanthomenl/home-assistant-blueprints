@@ -1,0 +1,367 @@
+blueprint:
+  name: Bewegingsverlichting met nachtstand
+  description: >-
+    Schakelt verlichting automatisch in bij beweging of aanwezigheid en weer uit
+    na een instelbare uitlooptijd. Werkt standaard met zowel dimbare als
+    niet-dimbare lampen. Ondersteunt lichtsterkte (lux) of zonsondergang, aparte
+    dag- en nachtstand, een handmatige blokkeerschakelaar,
+    dim-voorwaarschuwing en automatisch uitschakelen na een herstart van Home
+    Assistant.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/slimme-bewegingsverlichting/slimme_bewegingsverlichting.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    basis:
+      name: Sensoren en verlichting
+      icon: mdi:motion-sensor
+      description: Kies je bewegingssensor(en) en de lampen die geschakeld moeten worden.
+      input:
+        bewegingssensoren:
+          name: Bewegings- of aanwezigheidssensoren
+          description: Eén of meer sensoren die het licht activeren.
+          selector:
+            entity:
+              domain: binary_sensor
+              device_class:
+                - motion
+                - occupancy
+                - presence
+              multiple: true
+        lampen:
+          name: Lampen
+          description: Kies één of meer lampen of lichtgroepen.
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        uitloop_tijd:
+          name: Uitlooptijd na laatste beweging
+          description: Hoe lang het licht aan blijft nadat alle sensoren geen beweging meer zien.
+          default:
+            minutes: 2
+          selector:
+            duration: {}
+
+    lichtvoorwaarden:
+      name: Lichtsterkte en donker-voorwaarde
+      icon: mdi:brightness-6
+      description: Bepaal of het licht alleen mag aangaan wanneer het donker genoeg is.
+      collapsed: true
+      input:
+        alleen_bij_donker:
+          name: Alleen inschakelen na zonsondergang
+          description: >-
+            Schakelt het licht alleen in wanneer de zon onder is (wordt
+            genegeerd als je hieronder een lichtsterktesensor kiest).
+          default: false
+          selector:
+            boolean: {}
+        lux_sensor:
+          name: Lichtsterktesensor in lux (optioneel)
+          description: >-
+            Als je hier een sensor kiest, gaat het licht alleen aan als de
+            gemeten lichtsterkte op of onder de drempel ligt.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: illuminance
+        lux_drempel:
+          name: Maximale lichtsterkte (lux)
+          default: 50
+          selector:
+            number:
+              min: 1
+              max: 1000
+              step: 5
+              unit_of_measurement: lx
+              mode: box
+
+    dag_en_nacht:
+      name: Dagstand en nachtstand
+      icon: mdi:weather-night
+      description: >-
+        Stel optioneel helderheid en kleurtemperatuur in voor overdag en 's nachts.
+        Laat op 0 staan voor aan/uit-lampen zonder dim- of kleurfunctie.
+      collapsed: true
+      input:
+        dag_helderheid:
+          name: Helderheid overdag (%)
+          description: Laat op 0 staan om de standaard helderheid te gebruiken (werkt ook voor niet-dimbare lampen).
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 5
+              unit_of_measurement: "%"
+              mode: slider
+        dag_kleurtemperatuur:
+          name: Kleurtemperatuur overdag (Kelvin)
+          description: Laat op 0 staan om de kleurtemperatuur niet aan te passen.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 6500
+              step: 100
+              unit_of_measurement: K
+              mode: box
+        nachtstand_actief:
+          name: Aparte nachtstand gebruiken
+          description: Gebruik zachter, warmer licht tijdens de nachtelijke uren (voor dimbare lampen).
+          default: false
+          selector:
+            boolean: {}
+        nacht_start:
+          name: Begin nachtstand
+          default: "23:00:00"
+          selector:
+            time: {}
+        nacht_einde:
+          name: Einde nachtstand
+          default: "06:30:00"
+          selector:
+            time: {}
+        nacht_helderheid:
+          name: Helderheid nachtstand (%)
+          default: 20
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        nacht_kleurtemperatuur:
+          name: Kleurtemperatuur nachtstand (Kelvin)
+          description: Laat op 0 staan om de kleurtemperatuur niet aan te passen.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 6500
+              step: 100
+              unit_of_measurement: K
+              mode: box
+        overgangstijd:
+          name: Overgangstijd bij schakelen (seconden)
+          description: Laat op 0 staan voor lampen die geen overgangstijd ondersteunen.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 10
+              step: 1
+              unit_of_measurement: s
+              mode: slider
+
+    override_en_dimmen:
+      name: Handmatige blokkering en voorwaarschuwing
+      icon: mdi:hand-back-right-outline
+      description: Voorkom ongewenst uitschakelen en geef eventueel een zachte dim-waarschuwing voordat het licht uitgaat.
+      collapsed: true
+      input:
+        blokkeer_schakelaar:
+          name: Blokkeerschakelaar (optioneel)
+          description: >-
+            Zolang deze schakelaar of helper op 'aan' staat (bijvoorbeeld
+            'Filmavond' of 'Bezoek'), laat deze automatisering het licht met rust.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - switch
+        dim_voorwaarschuwing:
+          name: Kort dimmen voordat het licht uitgaat (voor dimbare lampen)
+          description: >-
+            Dimt alleen lampen die nog aan staan kort voordat ze uitgaan. Beweeg
+            je opnieuw of zet je de blokkeerschakelaar aan, dan komt de vorige
+            helderheid terug. Als de helderheid op 0 staat, gebruikt deze optie
+            automatisch 100% zodat de lamp bij nieuwe beweging niet gedimd blijft.
+          default: false
+          selector:
+            boolean: {}
+        dim_wachttijd:
+          name: Duur van dim-voorwaarschuwing
+          default:
+            seconds: 15
+          selector:
+            duration: {}
+
+mode: restart
+max_exceeded: silent
+
+trigger_variables:
+  blokkeer_schakelaar_trig: !input blokkeer_schakelaar
+
+triggers:
+  - trigger: state
+    id: beweging
+    entity_id: !input bewegingssensoren
+    to: "on"
+  - trigger: homeassistant
+    event: start
+    id: herstart
+  - trigger: template
+    id: blokkering_uit
+    value_template: >-
+      {{ (blokkeer_schakelaar_trig | string | length > 0) and is_state(blokkeer_schakelaar_trig, 'off') }}
+
+variables:
+  sensoren_in: !input bewegingssensoren
+  lampen_in: !input lampen
+  alleen_bij_donker_in: !input alleen_bij_donker
+  lux_sensor_in: !input lux_sensor
+  lux_drempel_in: !input lux_drempel
+  dag_helderheid_in: !input dag_helderheid
+  dag_kleurtemperatuur_in: !input dag_kleurtemperatuur
+  nachtstand_actief_in: !input nachtstand_actief
+  nacht_start_in: !input nacht_start
+  nacht_einde_in: !input nacht_einde
+  nacht_helderheid_in: !input nacht_helderheid
+  nacht_kleurtemperatuur_in: !input nacht_kleurtemperatuur
+  overgangstijd_in: !input overgangstijd
+  blokkeer_schakelaar_in: !input blokkeer_schakelaar
+  dim_voorwaarschuwing_in: !input dim_voorwaarschuwing
+  sensoren_lijst: >-
+    {{ sensoren_in if sensoren_in is iterable and sensoren_in is not string else ([sensoren_in] if sensoren_in else []) }}
+  lamp_entiteiten: >-
+    {{ lampen_in if lampen_in is iterable and lampen_in is not string else ([lampen_in] if lampen_in else []) }}
+  lampen_al_aan: >-
+    {{ expand(lamp_entiteiten) | selectattr('state', 'eq', 'on') | list | count > 0 }}
+  is_geblokkeerd: >-
+    {{ (blokkeer_schakelaar_in | string | length > 0) and is_state(blokkeer_schakelaar_in, 'on') }}
+  is_herstart_of_deblokkering: "{{ trigger.id in ['herstart', 'blokkering_uit'] }}"
+  donker_genoeg: >-
+    {% if lampen_al_aan %}
+      {{ true }}
+    {% elif lux_sensor_in | string | length > 0 %}
+      {{ is_number(states(lux_sensor_in)) and ((states(lux_sensor_in) | float) <= (lux_drempel_in | float)) }}
+    {% elif alleen_bij_donker_in %}
+      {{ is_state('sun.sun', 'below_horizon') }}
+    {% else %}
+      {{ true }}
+    {% endif %}
+  is_nacht: >-
+    {% set nu = now().strftime('%H:%M:%S') %}
+    {% set s = nacht_start_in %}
+    {% set e = nacht_einde_in %}
+    {{ nachtstand_actief_in and ((nu >= s or nu < e) if s > e else (nu >= s and nu < e)) }}
+  doel_helderheid: >-
+    {% set raw = (nacht_helderheid_in if is_nacht else dag_helderheid_in) | int(0) %}
+    {{ raw if raw > 0 else (100 if dim_voorwaarschuwing_in else 0) }}
+  doel_kelvin: "{{ (nacht_kleurtemperatuur_in if is_nacht else dag_kleurtemperatuur_in) | int(0) }}"
+  licht_data: >-
+    {% set d = {} %}
+    {% if overgangstijd_in | int(0) > 0 %}
+      {% set d = dict(d, transition=overgangstijd_in | int) %}
+    {% endif %}
+    {% if doel_helderheid > 0 %}
+      {% set d = dict(d, brightness_pct=doel_helderheid) %}
+    {% endif %}
+    {% if doel_kelvin >= 1500 %}
+      {% set d = dict(d, color_temp_kelvin=doel_kelvin) %}
+    {% endif %}
+    {{ d }}
+  uit_data: >-
+    {{ {'transition': overgangstijd_in | int} if (overgangstijd_in | int(0) > 0) else {} }}
+
+conditions:
+  - condition: template
+    value_template: "{{ not is_geblokkeerd }}"
+  - condition: template
+    value_template: >-
+      {% if is_herstart_of_deblokkering %}
+        {{ lampen_al_aan }}
+      {% else %}
+        {{ donker_genoeg }}
+      {% endif %}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ not is_herstart_of_deblokkering }}"
+    then:
+      - action: light.turn_on
+        target:
+          entity_id: !input lampen
+        data: "{{ licht_data }}"
+
+  - wait_template: >-
+      {{ expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count == 0 }}
+
+  - delay: !input uitloop_tijd
+
+  - if:
+      - condition: template
+        value_template: "{{ expand(lamp_entiteiten) | selectattr('state', 'eq', 'on') | list | count == 0 }}"
+    then:
+      - stop: "Lampen zijn al handmatig uitgezet."
+
+  - if:
+      - condition: template
+        value_template: "{{ (blokkeer_schakelaar_in | string | length > 0) and is_state(blokkeer_schakelaar_in, 'on') }}"
+    then:
+      - stop: "Blokkeerschakelaar is actief; verlichting blijft aan."
+
+  - if:
+      - condition: template
+        value_template: "{{ dim_voorwaarschuwing_in }}"
+    then:
+      - variables:
+          lampen_nu_aan: >-
+            {{ expand(lamp_entiteiten) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+          actuele_helderheid_pct: >-
+            {% set aan = expand(lampen_nu_aan) | list %}
+            {% if aan | count > 0 and aan[0].attributes.get('brightness') is not none %}
+              {{ ((aan[0].attributes.get('brightness') | float / 255) * 100) | round(0) | int }}
+            {% elif doel_helderheid > 0 %}
+              {{ doel_helderheid }}
+            {% else %}
+              100
+            {% endif %}
+          dim_niveau: "{{ [25, [(actuele_helderheid_pct / 2) | round(0) | int, 5] | max] | min }}"
+      - if:
+          - condition: template
+            value_template: "{{ lampen_nu_aan | count > 0 }}"
+        then:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: "{{ lampen_nu_aan }}"
+            data:
+              brightness_pct: "{{ dim_niveau }}"
+      - if:
+          - condition: template
+            value_template: "{{ blokkeer_schakelaar_in | string | length > 0 }}"
+        then:
+          - wait_template: "{{ is_state(blokkeer_schakelaar_in, 'on') }}"
+            timeout: !input dim_wachttijd
+            continue_on_timeout: true
+        else:
+          - delay: !input dim_wachttijd
+      - if:
+          - condition: template
+            value_template: "{{ (blokkeer_schakelaar_in | string | length > 0) and is_state(blokkeer_schakelaar_in, 'on') }}"
+        then:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: "{{ lampen_nu_aan }}"
+            data:
+              brightness_pct: "{{ actuele_helderheid_pct }}"
+          - stop: "Blokkeerschakelaar is tijdens voorwaarschuwing aangezet; helderheid hersteld."
+
+  - if:
+      - condition: template
+        value_template: "{{ expand(lamp_entiteiten) | selectattr('state', 'eq', 'on') | list | count > 0 }}"
+    then:
+      - action: light.turn_off
+        target:
+          entity_id: !input lampen
+        data: "{{ uit_data }}"

@@ -1,0 +1,361 @@
+blueprint:
+  name: Melding als apparaat klaar is
+  description: >-
+    Detecteert via een slimme stekker met vermogensmeting wanneer je wasmachine,
+    droger of vaatwasser klaar is. Kan wachten tot iemand thuis is of tot stille
+    uren voorbij zijn, optioneel herinneringen herhalen tot de deur opengaat, en
+    stuurt meldingen naar Home Assistant en één of meer telefoons zonder
+    Marketplace-integraties.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/slimme-apparaat-klaar-melding/slimme_apparaat_klaar_melding.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    apparaat:
+      name: Apparaat en vermogenssensor
+      icon: mdi:washing-machine
+      description: Kies het apparaat en de vermogenssensor van je slimme stekker.
+      input:
+        apparaat_naam:
+          name: Naam van het apparaat
+          description: Deze naam wordt gebruikt in de melding, bijvoorbeeld Wasmachine, Droger of Vaatwasser.
+          default: Wasmachine
+          selector:
+            text: {}
+        vermogens_sensor:
+          name: Vermogenssensor (Watt)
+          description: De vermogenssensor van de slimme stekker waarop het apparaat is aangesloten.
+          selector:
+            entity:
+              domain: sensor
+              device_class: power
+        start_vermogen:
+          name: Startdrempel (W)
+          description: Boven dit vermogen ziet Home Assistant het apparaat als actief.
+          default: 15
+          selector:
+            number:
+              min: 1
+              max: 500
+              step: 1
+              unit_of_measurement: W
+              mode: box
+        start_duur:
+          name: Minimale startduur
+          description: Hoe lang het vermogen boven de startdrempel moet blijven om een echte cyclus te herkennen.
+          default:
+            minutes: 1
+          selector:
+            duration: {}
+        eind_vermogen:
+          name: Einddrempel (W)
+          description: Onder dit vermogen ziet Home Assistant het apparaat als klaar.
+          default: 5
+          selector:
+            number:
+              min: 0.5
+              max: 100
+              step: 0.5
+              unit_of_measurement: W
+              mode: box
+        eind_duur:
+          name: Wachttijd na einde
+          description: Hoe lang het vermogen laag moet blijven voordat de melding komt (voorkomt een valse melding tijdens een korte pauze).
+          default:
+            minutes: 3
+          selector:
+            duration: {}
+
+    timing_en_context:
+      name: Stille uren en aanwezigheid
+      icon: mdi:clock-outline
+      description: Voorkom meldingen als je slaapt of niet thuis bent.
+      collapsed: true
+      input:
+        wacht_op_thuiskomst:
+          name: Wacht tot iemand thuis is
+          description: >-
+            Als niemand thuis is (zone.home is 0) wanneer het apparaat klaar is,
+            wordt de melding bewaard tot de eerste persoon thuiskomt (maximaal 12 uur).
+          default: false
+          selector:
+            boolean: {}
+        stille_uren_actief:
+          name: Stille uren gebruiken
+          description: >-
+            Stel meldingen tijdens stille uren uit tot het einde van de stille uren.
+          default: false
+          selector:
+            boolean: {}
+        stille_uren_start:
+          name: Begin stille uren
+          default: "22:30:00"
+          selector:
+            time: {}
+        stille_uren_einde:
+          name: Einde stille uren
+          default: "07:30:00"
+          selector:
+            time: {}
+
+    herinnering:
+      name: Herinnering en bevestiging
+      icon: mdi:bell-sleep-outline
+      description: Herhaal de melding rustig of wis de Home Assistant-melding zodra het apparaat is geopend.
+      collapsed: true
+      input:
+        herinnering_actief:
+          name: Herinnering herhalen
+          description: Stuur na de eerste melding nog één of meer herinneringen.
+          default: false
+          selector:
+            boolean: {}
+        herinnering_interval:
+          name: Tijd tussen herinneringen
+          default:
+            minutes: 30
+          selector:
+            duration: {}
+        max_herinneringen:
+          name: Maximaal aantal herinneringen
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 10
+              step: 1
+              mode: slider
+        bevestigings_sensor:
+          name: Deursensor of schakelaar om te bevestigen (optioneel)
+          description: >-
+            Zodra deze sensor op aan/open gaat (bijvoorbeeld een deursensor op de
+            wasmachine of een schakelaar-helper), komen er geen uitgestelde
+            meldingen of herinneringen meer en wordt de Home Assistant-melding
+            automatisch gewist (ook als herhalen uit staat).
+          default: ""
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+
+    meldingen:
+      name: Meldingen en acties
+      icon: mdi:bell-ring-outline
+      description: Kies waar de melding naartoe gaat.
+      input:
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          default: true
+          selector:
+            boolean: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Voeg hier optioneel een eigen actie toe, zoals een spraakmelding.
+            Beschikbare variabelen: {{ melding_titel }} en {{ melding_bericht }}.
+          default: []
+          selector:
+            action: {}
+
+mode: restart
+max_exceeded: silent
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input vermogens_sensor
+    above: !input start_vermogen
+    for: !input start_duur
+
+variables:
+  apparaat_naam_in: !input apparaat_naam
+  wacht_op_thuiskomst_in: !input wacht_op_thuiskomst
+  stille_uren_actief_in: !input stille_uren_actief
+  stille_uren_start_in: !input stille_uren_start
+  stille_uren_einde_in: !input stille_uren_einde
+  herinnering_actief_in: !input herinnering_actief
+  max_herinneringen_in: !input max_herinneringen
+  bevestigings_sensor_in: !input bevestigings_sensor
+  stuur_ha_melding_in: !input stuur_ha_melding
+  meldings_apparaten_in: !input meldings_apparaten
+  heeft_bevestiging: "{{ bevestigings_sensor_in | string | length > 0 }}"
+  melding_id: >-
+    slimme_apparaat_klaar_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+  melding_titel: "{{ apparaat_naam_in }} is klaar"
+  melding_bericht: "{{ apparaat_naam_in }} is klaar en kan worden uitgeruimd."
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: "{{ melding_id }}"
+
+  - wait_for_trigger:
+      - trigger: numeric_state
+        entity_id: !input vermogens_sensor
+        below: !input eind_vermogen
+        for: !input eind_duur
+    timeout:
+      hours: 12
+    continue_on_timeout: false
+
+  - if:
+      - condition: template
+        value_template: "{{ heeft_bevestiging and is_state(bevestigings_sensor_in, 'on') }}"
+    then:
+      - stop: "Apparaat is al geopend of bevestigd."
+
+  - if:
+      - condition: template
+        value_template: "{{ wacht_op_thuiskomst_in and (states('zone.home') | int(0) == 0) }}"
+    then:
+      - wait_template: >-
+          {{ (states('zone.home') | int(0) > 0) or (heeft_bevestiging and is_state(bevestigings_sensor_in, 'on')) }}
+        timeout:
+          hours: 12
+        continue_on_timeout: true
+      - if:
+          - condition: template
+            value_template: "{{ heeft_bevestiging and is_state(bevestigings_sensor_in, 'on') }}"
+        then:
+          - stop: "Apparaat is geopend tijdens het wachten op thuiskomst."
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set nu = now().strftime('%H:%M:%S') %}
+          {% set s = stille_uren_start_in %}
+          {% set e = stille_uren_einde_in %}
+          {{ stille_uren_actief_in and ((nu >= s or nu < e) if s > e else (nu >= s and nu < e)) }}
+    then:
+      - wait_for_trigger:
+          - trigger: time
+            at: !input stille_uren_einde
+          - trigger: template
+            value_template: "{{ heeft_bevestiging and is_state(bevestigings_sensor_in, 'on') }}"
+        timeout:
+          hours: 18
+        continue_on_timeout: true
+      - if:
+          - condition: template
+            value_template: "{{ heeft_bevestiging and is_state(bevestigings_sensor_in, 'on') }}"
+        then:
+          - stop: "Apparaat is geopend tijdens stille uren."
+
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ melding_id }}"
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+          {{ lijst | count > 0 }}
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: !input meldings_apparaten
+        data:
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - sequence: !input extra_acties
+
+  - if:
+      - condition: template
+        value_template: "{{ herinnering_actief_in }}"
+    then:
+      - repeat:
+          count: !input max_herinneringen
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ heeft_bevestiging }}"
+              then:
+                - wait_template: "{{ is_state(bevestigings_sensor_in, 'on') }}"
+                  timeout: !input herinnering_interval
+                  continue_on_timeout: true
+              else:
+                - delay: !input herinnering_interval
+
+            - if:
+                - condition: template
+                  value_template: "{{ heeft_bevestiging and is_state(bevestigings_sensor_in, 'on') }}"
+              then:
+                - if:
+                    - condition: template
+                      value_template: "{{ stuur_ha_melding_in }}"
+                  then:
+                    - action: persistent_notification.dismiss
+                      data:
+                        notification_id: "{{ melding_id }}"
+                - stop: "Apparaat is geopend of bevestigd."
+
+            - variables:
+                in_stille_uren: >-
+                  {% set nu = now().strftime('%H:%M:%S') %}
+                  {% set s = stille_uren_start_in %}
+                  {% set e = stille_uren_einde_in %}
+                  {{ stille_uren_actief_in and ((nu >= s or nu < e) if s > e else (nu >= s and nu < e)) }}
+                herinnering_bericht: "Herinnering: {{ apparaat_naam_in }} is nog niet uitgeruimd."
+
+            - if:
+                - condition: template
+                  value_template: "{{ not in_stille_uren }}"
+              then:
+                - if:
+                    - condition: template
+                      value_template: "{{ stuur_ha_melding_in }}"
+                  then:
+                    - action: persistent_notification.create
+                      data:
+                        notification_id: "{{ melding_id }}"
+                        title: "{{ melding_titel }}"
+                        message: "{{ herinnering_bericht }}"
+                - if:
+                    - condition: template
+                      value_template: >-
+                        {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+                        {{ lijst | count > 0 }}
+                  then:
+                    - action: notify.send_message
+                      continue_on_error: true
+                      target:
+                        entity_id: !input meldings_apparaten
+                      data:
+                        title: "{{ melding_titel }}"
+                        message: "{{ herinnering_bericht }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ heeft_bevestiging and stuur_ha_melding_in }}"
+    then:
+      - wait_template: "{{ is_state(bevestigings_sensor_in, 'on') }}"
+        timeout:
+          hours: 24
+        continue_on_timeout: false
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: "{{ melding_id }}"
