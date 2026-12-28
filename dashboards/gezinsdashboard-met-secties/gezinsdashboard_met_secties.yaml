@@ -1,0 +1,180 @@
+# Gezinsdashboard met Secties
+# Auteur: Home Assistant Home
+# Vervang de voorbeeld-entiteiten door je eigen entiteits-ID's.
+# In de sectie "Let op" staat elke entiteit drie keer: bij de zichtbaarheid
+# van de sectie, bij de kaart zelf en bij de zichtbaarheid van die kaart.
+# Pas ook de namen achter "name:" aan als je andere namen wilt zien.
+title: Gezin
+views:
+  - title: Gezin
+    path: gezin
+    icon: mdi:home-heart
+    type: sections
+    max_columns: 4
+    sections:
+      # Sectie "Let op": verschijnt alleen als er iets aandacht vraagt.
+      - type: grid
+        visibility:
+          - condition: or
+            conditions:
+              - condition: state
+                entity: binary_sensor.voordeur
+                state: "on"
+              - condition: state
+                entity: binary_sensor.raam_woonkamer
+                state: "on"
+              - condition: state
+                entity: binary_sensor.achterdeur
+                state: "on"
+              - condition: state
+                entity: binary_sensor.leksensor_keuken
+                state: "on"
+              - condition: numeric_state
+                entity: sensor.voordeur_batterij
+                below: 20
+              - condition: numeric_state
+                entity: sensor.rookmelder_batterij
+                below: 20
+              - condition: state
+                entity: binary_sensor.brievenbus
+                state: "on"
+        cards:
+          - type: heading
+            heading: Let op
+            icon: mdi:alert-circle-outline
+          - type: tile
+            entity: binary_sensor.voordeur
+            name: Voordeur
+            visibility:
+              - condition: state
+                entity: binary_sensor.voordeur
+                state: "on"
+          - type: tile
+            entity: binary_sensor.raam_woonkamer
+            name: Raam woonkamer
+            visibility:
+              - condition: state
+                entity: binary_sensor.raam_woonkamer
+                state: "on"
+          - type: tile
+            entity: binary_sensor.achterdeur
+            name: Achterdeur
+            visibility:
+              - condition: state
+                entity: binary_sensor.achterdeur
+                state: "on"
+          - type: tile
+            entity: binary_sensor.leksensor_keuken
+            name: Lekkage keuken
+            visibility:
+              - condition: state
+                entity: binary_sensor.leksensor_keuken
+                state: "on"
+          - type: tile
+            entity: sensor.voordeur_batterij
+            name: Batterij voordeur
+            visibility:
+              - condition: numeric_state
+                entity: sensor.voordeur_batterij
+                below: 20
+          - type: tile
+            entity: sensor.rookmelder_batterij
+            name: Batterij rookmelder
+            visibility:
+              - condition: numeric_state
+                entity: sensor.rookmelder_batterij
+                below: 20
+          - type: tile
+            entity: binary_sensor.brievenbus
+            name: Er ligt post
+            visibility:
+              - condition: state
+                entity: binary_sensor.brievenbus
+                state: "on"
+
+      # Wie is er thuis
+      - type: grid
+        cards:
+          - type: heading
+            heading: Wie is er thuis
+            icon: mdi:account-group-outline
+          - type: tile
+            entity: person.voorbeeld_1
+            name: Persoon 1
+          - type: tile
+            entity: person.voorbeeld_2
+            name: Persoon 2
+          - type: tile
+            entity: zone.home
+            name: Thuis
+            state_content:
+              - state
+
+      # Lampen en klimaat
+      - type: grid
+        cards:
+          - type: heading
+            heading: Lampen
+            icon: mdi:lightbulb-group-outline
+          - type: tile
+            entity: light.woonkamer
+            name: Woonkamer
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: light.keuken
+            name: Keuken
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: light.gang
+            name: Gang
+            tap_action:
+              action: toggle
+          - type: heading
+            heading: Klimaat
+            heading_style: subtitle
+            icon: mdi:thermostat
+          - type: tile
+            entity: climate.woonkamer
+            name: Thermostaat
+            features:
+              - type: target-temperature
+
+      # Weer
+      - type: grid
+        cards:
+          - type: heading
+            heading: Weer
+            icon: mdi:weather-partly-cloudy
+          - type: weather-forecast
+            entity: weather.thuis
+            forecast_type: daily
+            show_current: true
+            show_forecast: true
+
+      # Agenda
+      - type: grid
+        cards:
+          - type: heading
+            heading: Agenda
+            icon: mdi:calendar-outline
+          - type: calendar
+            entities:
+              - calendar.gezin
+            initial_view: listWeek
+
+      # Boodschappen en taken
+      - type: grid
+        cards:
+          - type: heading
+            heading: Boodschappen
+            icon: mdi:cart-outline
+          - type: todo-list
+            entity: todo.shopping_list
+          - type: heading
+            heading: Taken
+            heading_style: subtitle
+            icon: mdi:format-list-checks
+          - type: todo-list
+            entity: todo.taken
