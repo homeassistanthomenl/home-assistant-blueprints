@@ -26,7 +26,7 @@ Import-URL: https://github.com/homeassistanthomenl/home-assistant-blueprints/blo
 
 1. Ga naar **Instellingen → Automatiseringen en scènes → Blueprints**.
 2. Klik op **Importeer blueprint**.
-3. Plak de directe (raw) link naar `slimme_raam_deur_melding.yaml` in **URL van de blueprint** en klik op **Voorbeeld** *(via **Blueprintinhoud** kun je de code alleen-lezen bekijken)*.
+3. Plak de Import-URL hierboven in **URL van de blueprint** en klik op **Voorbeeld** *(via **Blueprintinhoud** kun je de code alleen-lezen bekijken)*.
 4. Klik op **Importeer blueprint**.
 5. Klik bij **Raam- en deurmelding** op **Automatisering aanmaken**.
 
