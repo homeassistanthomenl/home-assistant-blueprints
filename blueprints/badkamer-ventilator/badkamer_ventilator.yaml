@@ -1,0 +1,237 @@
+blueprint:
+  name: Badkamerventilator op luchtvochtigheid
+  description: >-
+    Zet de badkamerventilator aan als de luchtvochtigheid boven de startdrempel
+    komt, bijvoorbeeld tijdens het douchen, en weer uit als de lucht voldoende
+    droog is. Gebruikt een aparte stopdrempel (hysterese), een minimale
+    draaitijd, een nalooptijd en een maximale draaitijd. Een ventilator die je
+    zelf hebt aangezet, wordt niet uitgezet. Is er een tweede
+    luchtvochtigheidssensor (bijvoorbeeld op de gang), dan start de ventilator
+    pas als de badkamer duidelijk vochtiger is dan die ruimte. Na een herstart
+    van Home Assistant wordt een nog draaiende ventilator alsnog netjes
+    uitgezet.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/badkamer-ventilator/badkamer_ventilator.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    basis:
+      name: Sensor en ventilator
+      icon: mdi:fan
+      description: Kies de luchtvochtigheidssensor in de badkamer en de ventilator.
+      input:
+        vocht_sensor:
+          name: Luchtvochtigheidssensor in de badkamer
+          selector:
+            entity:
+              domain: sensor
+              device_class: humidity
+        ventilator:
+          name: Ventilator
+          description: Een ventilator (fan) of een schakelaar of slimme stekker waar de ventilator op zit.
+          selector:
+            entity:
+              domain:
+                - fan
+                - switch
+                - input_boolean
+
+    drempels:
+      name: Drempels
+      icon: mdi:water-percent
+      description: Bepaal wanneer de ventilator aan- en uitgaat.
+      input:
+        start_drempel:
+          name: Aanzetten boven luchtvochtigheid (%)
+          default: 70
+          selector:
+            number:
+              min: 30
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        stop_drempel:
+          name: Uitzetten op of onder luchtvochtigheid (%)
+          description: Kies een lagere waarde dan de startdrempel, zodat de ventilator niet steeds aan en uit gaat.
+          default: 60
+          selector:
+            number:
+              min: 20
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        referentie_sensor:
+          name: Luchtvochtigheidssensor in een andere ruimte (optioneel)
+          description: >-
+            Bijvoorbeeld op de gang of in de woonkamer. Is deze gekozen, dan
+            gaat de ventilator alleen aan als de badkamer meer dan het
+            ingestelde verschil vochtiger is dan deze ruimte.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: humidity
+        referentie_verschil:
+          name: Minimaal verschil met de andere ruimte (procentpunt)
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 50
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+
+    tijden:
+      name: Tijden
+      icon: mdi:timer-outline
+      description: Voorkom kort aan- en uitslaan en eindeloos draaien.
+      collapsed: true
+      input:
+        minimale_draaitijd:
+          name: Minimale draaitijd
+          description: Zo lang blijft de ventilator na het aanzetten minstens draaien.
+          default:
+            minutes: 5
+          selector:
+            duration: {}
+        nalooptijd:
+          name: Nalooptijd nadat de lucht droog is
+          description: Zo lang draait de ventilator nog door nadat de stopdrempel is bereikt.
+          default:
+            minutes: 10
+          selector:
+            duration: {}
+        maximale_draaitijd:
+          name: Maximale draaitijd
+          description: >-
+            Draait de ventilator zo lang, dan gaat hij uit, ook als de lucht nog
+            vochtig is. Hij gaat pas weer aan als de luchtvochtigheid eerst
+            onder de startdrempel is gezakt en er daarna weer boven komt.
+          default:
+            minutes: 60
+          selector:
+            duration: {}
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: numeric_state
+    id: vochtig
+    entity_id: !input vocht_sensor
+    above: !input start_drempel
+  - trigger: homeassistant
+    id: herstart
+    event: start
+
+variables:
+  vocht_sensor_in: !input vocht_sensor
+  ventilator_in: !input ventilator
+  start_drempel_in: !input start_drempel
+  stop_drempel_in: !input stop_drempel
+  referentie_sensor_in: !input referentie_sensor
+  referentie_verschil_in: !input referentie_verschil
+  ventilator_draait: "{{ is_state(ventilator_in, 'on') }}"
+  verschil_ok: >-
+    {% if referentie_sensor_in | string | length == 0 or not is_number(states(referentie_sensor_in)) %}
+      {{ true }}
+    {% elif is_number(states(vocht_sensor_in)) %}
+      {{ (states(vocht_sensor_in) | float) - (states(referentie_sensor_in) | float) > (referentie_verschil_in | float) }}
+    {% else %}
+      {{ false }}
+    {% endif %}
+
+actions:
+  - choose:
+      # Herstart: alleen een nog draaiende ventilator later uitzetten
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'herstart' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ ventilator_draait }}"
+            then:
+              - delay: !input nalooptijd
+              - wait_template: >-
+                  {{ is_number(states(vocht_sensor_in)) and (states(vocht_sensor_in) | float) <= (stop_drempel_in | float) }}
+                timeout: !input maximale_draaitijd
+                continue_on_timeout: true
+              - if:
+                  - condition: template
+                    value_template: "{{ is_state(ventilator_in, 'on') }}"
+                then:
+                  - action: homeassistant.turn_off
+                    continue_on_error: true
+                    target:
+                      entity_id: !input ventilator
+
+      # Luchtvochtigheid boven de startdrempel
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'vochtig' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ ventilator_draait or not verschil_ok }}"
+            then:
+              - stop: "Ventilator draait al (zelf aangezet) of het verschil met de andere ruimte is te klein."
+          - action: homeassistant.turn_on
+            continue_on_error: true
+            target:
+              entity_id: !input ventilator
+          - delay: !input minimale_draaitijd
+          - repeat:
+              sequence:
+                - wait_template: >-
+                    {{ (not is_state(ventilator_in, 'on')) or (is_number(states(vocht_sensor_in)) and (states(vocht_sensor_in) | float) <= (stop_drempel_in | float)) }}
+                  timeout: !input maximale_draaitijd
+                  continue_on_timeout: true
+                - if:
+                    - condition: template
+                      value_template: "{{ not is_state(ventilator_in, 'on') }}"
+                  then:
+                    - stop: "Ventilator is al uitgezet."
+                - if:
+                    - condition: template
+                      value_template: "{{ not (is_number(states(vocht_sensor_in)) and (states(vocht_sensor_in) | float) <= (stop_drempel_in | float)) }}"
+                  then:
+                    - action: homeassistant.turn_off
+                      continue_on_error: true
+                      target:
+                        entity_id: !input ventilator
+                    - stop: "Maximale draaitijd bereikt."
+                - wait_template: >-
+                    {{ (not is_state(ventilator_in, 'on')) or (is_number(states(vocht_sensor_in)) and (states(vocht_sensor_in) | float) > (stop_drempel_in | float)) }}
+                  timeout: !input nalooptijd
+                  continue_on_timeout: true
+                - if:
+                    - condition: template
+                      value_template: "{{ not is_state(ventilator_in, 'on') }}"
+                  then:
+                    - stop: "Ventilator is al uitgezet."
+                - if:
+                    - condition: template
+                      value_template: "{{ not (is_number(states(vocht_sensor_in)) and (states(vocht_sensor_in) | float) > (stop_drempel_in | float)) }}"
+                  then:
+                    - action: homeassistant.turn_off
+                      continue_on_error: true
+                      target:
+                        entity_id: !input ventilator
+                    - stop: "Lucht is droog; ventilator uitgezet na de nalooptijd."
+              until:
+                - condition: template
+                  value_template: "{{ repeat.index >= 20 }}"
+          - if:
+              - condition: template
+                value_template: "{{ is_state(ventilator_in, 'on') }}"
+            then:
+              - action: homeassistant.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: !input ventilator

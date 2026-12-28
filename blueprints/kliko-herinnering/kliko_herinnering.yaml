@@ -1,0 +1,330 @@
+blueprint:
+  name: Kliko-herinnering
+  description: >-
+    Herinnert je eraan de kliko of container buiten te zetten. Kies zelf de
+    ophaaldagen, of gebruik een afvalkalender. Je krijgt een herinnering op de
+    avond ervoor en optioneel nog een op de ophaaldag zelf. Met een optionele
+    schakelaar 'Kliko staat buiten' sla je de herinnering op de
+    ophaaldag over. Bij een kalender wordt de naam van de afspraak genoemd,
+    bijvoorbeeld 'GFT' of 'Papier'.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/kliko-herinnering/kliko_herinnering.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    planning:
+      name: Wanneer wordt de kliko opgehaald?
+      icon: mdi:trash-can-outline
+      description: Kies vaste ophaaldagen of een afvalkalender.
+      input:
+        kliko_naam:
+          name: Naam van de kliko
+          description: Wordt gebruikt in de melding als er geen kalender is gekozen.
+          default: "kliko"
+          selector:
+            text: {}
+        ophaaldagen:
+          name: Ophaaldagen (als je geen kalender gebruikt)
+          description: De dag waarop de kliko wordt geleegd. Wordt genegeerd als je hieronder een kalender kiest.
+          default:
+            - "1"
+          selector:
+            select:
+              multiple: true
+              mode: list
+              options:
+                - label: Maandag
+                  value: "0"
+                - label: Dinsdag
+                  value: "1"
+                - label: Woensdag
+                  value: "2"
+                - label: Donderdag
+                  value: "3"
+                - label: Vrijdag
+                  value: "4"
+                - label: Zaterdag
+                  value: "5"
+                - label: Zondag
+                  value: "6"
+        frequentie:
+          name: Hoe vaak (bij vaste ophaaldagen)
+          default: elke_week
+          selector:
+            select:
+              mode: list
+              options:
+                - label: Elke week
+                  value: elke_week
+                - label: Om de week
+                  value: om_de_week
+        peildatum:
+          name: Peildatum (alleen bij 'om de week')
+          description: Een datum waarop de kliko is of wordt opgehaald. Daarmee bepaalt de blueprint welke weken wel en niet meetellen.
+          default: "2026-01-06"
+          selector:
+            date: {}
+        kalender:
+          name: Afvalkalender (optioneel)
+          description: >-
+            Een kalender met een afspraak op elke ophaaldag, bijvoorbeeld uit
+            een afval-integratie. Is een kalender gekozen, dan tellen de vaste
+            ophaaldagen niet mee.
+          default: ""
+          selector:
+            entity:
+              domain: calendar
+
+    tijden:
+      name: Herinneringen
+      icon: mdi:bell-outline
+      description: Kies wanneer je herinnerd wilt worden.
+      input:
+        avond_actief:
+          name: Herinnering op de avond ervoor
+          default: true
+          selector:
+            boolean: {}
+        avond_tijd:
+          name: Tijd van de avondherinnering
+          default: "19:30:00"
+          selector:
+            time: {}
+        ochtend_actief:
+          name: Herinnering op de ophaaldag zelf
+          default: false
+          selector:
+            boolean: {}
+        ochtend_tijd:
+          name: Tijd van de herinnering op de ophaaldag
+          default: "07:00:00"
+          selector:
+            time: {}
+        buiten_schakelaar:
+          name: Schakelaar 'Kliko staat buiten' (optioneel)
+          description: >-
+            Staat deze aan, dan wordt de herinnering op de ophaaldag
+            overgeslagen. De blueprint zet de schakelaar daarna weer uit, en
+            ook bij de volgende avondherinnering, zodat hij klaarstaat voor de
+            volgende keer. Een knop (input_button) kun je niet gebruiken.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - switch
+
+    meldingen:
+      name: Meldingen en acties
+      icon: mdi:cellphone-message
+      description: Kies hoe je de herinnering ontvangt.
+      collapsed: true
+      input:
+        alleen_als_thuis:
+          name: Alleen herinneren als er iemand thuis is
+          default: false
+          selector:
+            boolean: {}
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          default: true
+          selector:
+            boolean: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Beschikbare variabelen: {{ melding_titel }} en {{ melding_bericht }}.
+          default: []
+          selector:
+            action: {}
+
+mode: queued
+max: 5
+
+trigger_variables:
+  kalender_trig: !input kalender
+
+triggers:
+  - trigger: time
+    id: avond
+    at: !input avond_tijd
+  - trigger: time
+    id: ochtend
+    at: !input ochtend_tijd
+  - trigger: time
+    id: dag_voorbij
+    at: "23:59:00"
+
+variables:
+  kliko_naam_in: !input kliko_naam
+  ophaaldagen_in: !input ophaaldagen
+  frequentie_in: !input frequentie
+  peildatum_in: !input peildatum
+  kalender_in: !input kalender
+  avond_actief_in: !input avond_actief
+  ochtend_actief_in: !input ochtend_actief
+  buiten_schakelaar_in: !input buiten_schakelaar
+  alleen_als_thuis_in: !input alleen_als_thuis
+  stuur_ha_melding_in: !input stuur_ha_melding
+  meldings_apparaten_in: !input meldings_apparaten
+  ophaaldagen_lijst: >-
+    {{ (ophaaldagen_in if ophaaldagen_in is iterable and ophaaldagen_in is not string else [ophaaldagen_in]) | map('string') | list }}
+  melding_id: >-
+    kliko_herinnering_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+
+actions:
+  # Aan het eind van de dag de schakelaar 'Kliko staat buiten' weer uitzetten
+  - if:
+      - condition: template
+        value_template: "{{ trigger.id == 'dag_voorbij' }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ (buiten_schakelaar_in | string | length > 0) and is_state(buiten_schakelaar_in, 'on') }}"
+        then:
+          - action: homeassistant.turn_off
+            continue_on_error: true
+            target:
+              entity_id: "{{ buiten_schakelaar_in }}"
+      - stop: "Dagelijkse reset uitgevoerd."
+
+  - if:
+      - condition: template
+        value_template: "{{ (trigger.id == 'avond' and not avond_actief_in) or (trigger.id == 'ochtend' and not ochtend_actief_in) }}"
+    then:
+      - stop: "Deze herinnering staat uit."
+
+  - variables:
+      doel_datum: >-
+        {{ (now().date() + timedelta(days=1)) if trigger.id == 'avond' else now().date() }}
+
+  - if:
+      - condition: template
+        value_template: "{{ kalender_in | string | length > 0 }}"
+    then:
+      - action: calendar.get_events
+        continue_on_error: true
+        target:
+          entity_id: "{{ kalender_in }}"
+        data:
+          start_date_time: "{{ as_datetime(doel_datum | string).date() }} 00:00:00"
+          duration:
+            hours: 24
+        response_variable: agenda
+      - variables:
+          kalender_namen: >-
+            {% set ns = namespace(namen=[]) %}
+            {% if agenda is defined and agenda is mapping %}
+              {% for eid, gegevens in agenda.items() %}
+                {% for item in gegevens.get('events', []) %}
+                  {% set ns.namen = ns.namen + [item.get('summary', '') | string] %}
+                {% endfor %}
+              {% endfor %}
+            {% endif %}
+            {{ ns.namen | reject('eq', '') | list }}
+          wordt_opgehaald: "{{ kalender_namen | count > 0 }}"
+          naam_in_melding: "{{ (kalender_namen | join(', ')) if (kalender_namen | count > 0) else kliko_naam_in }}"
+    else:
+      - variables:
+          wordt_opgehaald: >-
+            {% set dag = as_datetime(doel_datum | string).weekday() | string %}
+            {% if dag not in ophaaldagen_lijst %}
+              {{ false }}
+            {% elif frequentie_in != 'om_de_week' %}
+              {{ true }}
+            {% else %}
+              {% set peil = as_datetime(peildatum_in | string) %}
+              {% if peil is none %}
+                {{ true }}
+              {% else %}
+                {% set verschil = (as_datetime(doel_datum | string).date() - peil.date()).days | abs %}
+                {{ (verschil // 7) % 2 == 0 }}
+              {% endif %}
+            {% endif %}
+          naam_in_melding: "{{ kliko_naam_in }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ not wordt_opgehaald }}"
+    then:
+      - stop: "Op deze dag wordt de kliko niet opgehaald."
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set thuis = states('zone.home') %}
+          {{ alleen_als_thuis_in and is_number(thuis) and (thuis | float) == 0 }}
+    then:
+      - stop: "Er is niemand thuis."
+
+  # Avondherinnering: schakelaar alvast klaarzetten voor de volgende keer
+  - if:
+      - condition: template
+        value_template: "{{ trigger.id == 'avond' and (buiten_schakelaar_in | string | length > 0) and is_state(buiten_schakelaar_in, 'on') }}"
+    then:
+      - action: homeassistant.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ buiten_schakelaar_in }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ trigger.id == 'ochtend' and (buiten_schakelaar_in | string | length > 0) and is_state(buiten_schakelaar_in, 'on') }}"
+    then:
+      - action: homeassistant.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ buiten_schakelaar_in }}"
+      - stop: "De kliko staat al buiten."
+
+  - variables:
+      melding_titel: >-
+        {% if trigger.id == 'avond' %}
+          Zet de {{ naam_in_melding }} buiten
+        {% else %}
+          Vandaag wordt de {{ naam_in_melding }} opgehaald
+        {% endif %}
+      melding_bericht: >-
+        {% if trigger.id == 'avond' %}
+          Morgen wordt de {{ naam_in_melding }} opgehaald. Zet hem vandaag nog buiten.
+        {% else %}
+          Staat de {{ naam_in_melding }} al buiten? Anders kun je hem nu nog buiten zetten.
+        {% endif %}
+
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ melding_id }}"
+          title: "{{ melding_titel | trim }}"
+          message: "{{ melding_bericht | trim }}"
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+          {{ lijst | count > 0 }}
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: !input meldings_apparaten
+        data:
+          title: "{{ melding_titel | trim }}"
+          message: "{{ melding_bericht | trim }}"
+
+  - sequence: !input extra_acties

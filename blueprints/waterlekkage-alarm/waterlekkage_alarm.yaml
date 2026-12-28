@@ -1,0 +1,450 @@
+blueprint:
+  name: Waterlekkage-alarm
+  description: >-
+    Waarschuwt direct als één of meer leksensoren water detecteren, bijvoorbeeld
+    bij de wasmachine, vaatwasser of cv-ketel. Sluit optioneel de watertoevoer
+    af met een klep of schakelaar, direct of na een korte wachttijd zodat je een
+    vals alarm nog kunt laten vervallen. Herhaalt de waarschuwing zolang er
+    water is, meldt ook als een leksensor onbereikbaar wordt en ruimt de Home
+    Assistant-melding op zodra alles weer droog is.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/waterlekkage-alarm/waterlekkage_alarm.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    sensoren:
+      name: Leksensoren
+      icon: mdi:water-alert-outline
+      description: Kies één of meer leksensoren die samen bewaakt worden.
+      input:
+        leksensoren:
+          name: Leksensoren
+          description: Sensoren die 'aan' gaan zodra ze water detecteren.
+          selector:
+            entity:
+              domain: binary_sensor
+              device_class: moisture
+              multiple: true
+        meld_sensor_onbereikbaar:
+          name: Melden als een leksensor onbereikbaar wordt
+          description: >-
+            Stuurt een melding als een leksensor langer dan de ingestelde tijd
+            onbereikbaar of onbekend is. Een onbereikbare sensor kan geen lek
+            meer melden.
+          default: true
+          selector:
+            boolean: {}
+        onbereikbaar_duur:
+          name: Sensor moet zo lang onbereikbaar zijn
+          default:
+            minutes: 30
+          selector:
+            duration: {}
+
+    afsluiter:
+      name: Watertoevoer afsluiten (optioneel)
+      icon: mdi:valve-closed
+      description: Sluit automatisch de watertoevoer bij een lek.
+      collapsed: true
+      input:
+        waterklep:
+          name: Waterklep of schakelaar van de watertoevoer (optioneel)
+          description: >-
+            Een klep (valve) wordt gesloten. Een schakelaar of helper wordt
+            uitgezet; kies dus alleen een schakelaar die de toevoer dichtdraait
+            als hij uitgaat.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - valve
+                - switch
+                - input_boolean
+        afsluiten_wachttijd:
+          name: Wachttijd voordat de toevoer wordt afgesloten
+          description: >-
+            Laat op 0 staan om direct af te sluiten. Is tijdens de wachttijd
+            alles weer droog, dan wordt er niet afgesloten.
+          default:
+            seconds: 0
+          selector:
+            duration: {}
+
+    herhaling:
+      name: Herhaalwaarschuwing
+      icon: mdi:bell-sleep-outline
+      description: Herhaal de waarschuwing zolang er nog water wordt gedetecteerd.
+      collapsed: true
+      input:
+        herinnering_actief:
+          name: Waarschuwing herhalen
+          default: true
+          selector:
+            boolean: {}
+        herinnering_interval:
+          name: Tijd tussen waarschuwingen
+          default:
+            minutes: 15
+          selector:
+            duration: {}
+        max_herinneringen:
+          name: Maximaal aantal herhalingen
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 20
+              step: 1
+              mode: slider
+
+    meldingen:
+      name: Meldingen en acties
+      icon: mdi:bell-ring-outline
+      description: Kies hoe je de melding ontvangt.
+      input:
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          description: Wordt automatisch gewist zodra alle leksensoren weer droog zijn.
+          default: true
+          selector:
+            boolean: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        meld_bij_droog:
+          name: Ook melden wanneer alles weer droog is
+          default: true
+          selector:
+            boolean: {}
+        extra_acties:
+          name: Extra acties bij een lek (voor gevorderden)
+          description: >-
+            Worden uitgevoerd bij een lek, na het eventueel afsluiten van de
+            toevoer. Beschikbare variabele: {{ natte_namen }}.
+          default: []
+          selector:
+            action: {}
+
+mode: queued
+max: 10
+
+trigger_variables:
+  leksensoren_trig: !input leksensoren
+
+triggers:
+  - trigger: state
+    id: lek
+    entity_id: !input leksensoren
+    to: "on"
+  - trigger: state
+    id: droog
+    entity_id: !input leksensoren
+    to: "off"
+  - trigger: state
+    id: onbereikbaar
+    entity_id: !input leksensoren
+    to:
+      - unavailable
+      - unknown
+    for: !input onbereikbaar_duur
+  - trigger: homeassistant
+    id: herstart
+    event: start
+  - trigger: state
+    id: weer_bereikbaar
+    entity_id: !input leksensoren
+    from:
+      - unavailable
+      - unknown
+  - trigger: template
+    id: droog_na_herstart
+    value_template: >-
+      {% set lijst = leksensoren_trig if leksensoren_trig is iterable and leksensoren_trig is not string else ([leksensoren_trig] if leksensoren_trig else []) %}
+      {{ (lijst | count > 0) and (expand(lijst) | selectattr('state', 'ne', 'off') | list | count == 0) }}
+
+variables:
+  leksensoren_in: !input leksensoren
+  meld_sensor_onbereikbaar_in: !input meld_sensor_onbereikbaar
+  waterklep_in: !input waterklep
+  herinnering_actief_in: !input herinnering_actief
+  max_herinneringen_in: !input max_herinneringen
+  stuur_ha_melding_in: !input stuur_ha_melding
+  meldings_apparaten_in: !input meldings_apparaten
+  meld_bij_droog_in: !input meld_bij_droog
+  sensoren_lijst: >-
+    {{ leksensoren_in if leksensoren_in is iterable and leksensoren_in is not string else ([leksensoren_in] if leksensoren_in else []) }}
+  natte_namen: >-
+    {% set ns = namespace(namen=[]) %}
+    {% for eid in sensoren_lijst %}
+      {% if is_state(eid, 'on') %}
+        {% set ns.namen = ns.namen + [state_attr(eid, 'friendly_name') or eid] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.namen }}
+  alles_droog: >-
+    {{ (sensoren_lijst | count > 0) and (expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count == 0) }}
+  melding_id: >-
+    waterlekkage_alarm_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+  telefoons_gekozen: >-
+    {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+    {{ lijst | count > 0 }}
+
+actions:
+  - choose:
+      # Alles weer droog: melding opruimen
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id in ['droog', 'droog_na_herstart'] }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ alles_droog }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ stuur_ha_melding_in }}"
+                then:
+                  - action: persistent_notification.dismiss
+                    data:
+                      notification_id: "{{ melding_id }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ meld_bij_droog_in and trigger.id == 'droog' and telefoons_gekozen }}"
+                then:
+                  - action: notify.send_message
+                    continue_on_error: true
+                    target:
+                      entity_id: !input meldings_apparaten
+                    data:
+                      title: "Weer droog"
+                      message: >-
+                        {% if sensoren_lijst | count == 1 %}
+                          De leksensor is weer droog.
+                        {% else %}
+                          Alle leksensoren zijn weer droog.
+                        {% endif %}
+
+      # Leksensor weer bereikbaar: melding over onbereikbaarheid opruimen
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'weer_bereikbaar' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ stuur_ha_melding_in and trigger.to_state is not none and trigger.to_state.state not in ['unavailable', 'unknown'] }}"
+            then:
+              - action: persistent_notification.dismiss
+                data:
+                  notification_id: "{{ melding_id }}_onbereikbaar_{{ trigger.entity_id | slugify }}"
+
+      # Leksensor onbereikbaar
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'onbereikbaar' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ meld_sensor_onbereikbaar_in and trigger.to_state is not none
+                     and trigger.to_state.state in ['unavailable', 'unknown'] }}
+            then:
+              - variables:
+                  onbereikbaar_naam: "{{ trigger.to_state.name }}"
+                  onbereikbaar_bericht: "Leksensor {{ onbereikbaar_naam }} is onbereikbaar en kan nu geen lek melden. Controleer de batterij of de verbinding."
+              - if:
+                  - condition: template
+                    value_template: "{{ stuur_ha_melding_in }}"
+                then:
+                  - action: persistent_notification.create
+                    data:
+                      notification_id: "{{ melding_id }}_onbereikbaar_{{ trigger.entity_id | slugify }}"
+                      title: "Leksensor onbereikbaar"
+                      message: "{{ onbereikbaar_bericht }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ telefoons_gekozen }}"
+                then:
+                  - action: notify.send_message
+                    continue_on_error: true
+                    target:
+                      entity_id: !input meldings_apparaten
+                    data:
+                      title: "Leksensor onbereikbaar"
+                      message: "{{ onbereikbaar_bericht }}"
+
+      # Na herstart: alleen waarschuwen als er nog water is
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'herstart' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ natte_namen | count > 0 }}"
+            then:
+              - variables:
+                  lek_bericht: "Na de herstart van Home Assistant wordt er nog water gedetecteerd bij: {{ natte_namen | join(', ') }}."
+              - if:
+                  - condition: template
+                    value_template: "{{ stuur_ha_melding_in }}"
+                then:
+                  - action: persistent_notification.create
+                    data:
+                      notification_id: "{{ melding_id }}"
+                      title: "Waterlekkage gedetecteerd"
+                      message: "{{ lek_bericht }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ telefoons_gekozen }}"
+                then:
+                  - action: notify.send_message
+                    continue_on_error: true
+                    target:
+                      entity_id: !input meldings_apparaten
+                    data:
+                      title: "Waterlekkage gedetecteerd"
+                      message: "{{ lek_bericht }}"
+
+      # Lek gedetecteerd
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'lek' and (natte_namen | count > 0) }}"
+        sequence:
+          - variables:
+              lek_bericht: "Er is water gedetecteerd bij: {{ natte_namen | join(', ') }}."
+          - if:
+              - condition: template
+                value_template: "{{ stuur_ha_melding_in }}"
+            then:
+              - action: persistent_notification.create
+                data:
+                  notification_id: "{{ melding_id }}"
+                  title: "Waterlekkage gedetecteerd"
+                  message: "{{ lek_bericht }}"
+          - if:
+              - condition: template
+                value_template: "{{ telefoons_gekozen }}"
+            then:
+              - action: notify.send_message
+                continue_on_error: true
+                target:
+                  entity_id: !input meldings_apparaten
+                data:
+                  title: "Waterlekkage gedetecteerd"
+                  message: "{{ lek_bericht }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ waterklep_in | string | length > 0 }}"
+            then:
+              - wait_template: "{{ expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count == 0 }}"
+                timeout: !input afsluiten_wachttijd
+                continue_on_timeout: true
+              - if:
+                  - condition: template
+                    value_template: "{{ expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count > 0 }}"
+                then:
+                  - if:
+                      - condition: template
+                        value_template: "{{ waterklep_in.startswith('valve.') }}"
+                    then:
+                      - action: valve.close_valve
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ waterklep_in }}"
+                    else:
+                      - action: homeassistant.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ waterklep_in }}"
+                  - delay:
+                      seconds: 3
+                  - variables:
+                      klep_dicht: >-
+                        {{ is_state(waterklep_in, 'closed') or is_state(waterklep_in, 'off') or is_state(waterklep_in, 'closing') }}
+                      klep_naam: "{{ state_attr(waterklep_in, 'friendly_name') or waterklep_in }}"
+                      klep_bericht: >-
+                        {% if klep_dicht %}
+                          De watertoevoer is afgesloten ({{ klep_naam }}).
+                        {% else %}
+                          Let op: de watertoevoer kon niet worden afgesloten ({{ klep_naam }}). Controleer dit zelf.
+                        {% endif %}
+                  - if:
+                      - condition: template
+                        value_template: "{{ telefoons_gekozen }}"
+                    then:
+                      - action: notify.send_message
+                        continue_on_error: true
+                        target:
+                          entity_id: !input meldings_apparaten
+                        data:
+                          title: "Waterlekkage gedetecteerd"
+                          message: "{{ klep_bericht }}"
+
+          - sequence: !input extra_acties
+
+          - if:
+              - condition: template
+                value_template: "{{ herinnering_actief_in }}"
+            then:
+              - repeat:
+                  while:
+                    - condition: template
+                      value_template: >-
+                        {{ repeat.index <= (max_herinneringen_in | int(5)) and (expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count > 0) }}
+                  sequence:
+                    - wait_template: "{{ expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count == 0 }}"
+                      timeout: !input herinnering_interval
+                      continue_on_timeout: true
+                    - variables:
+                        nog_nat: >-
+                          {% set ns = namespace(namen=[]) %}
+                          {% for eid in sensoren_lijst %}
+                            {% if is_state(eid, 'on') %}
+                              {% set ns.namen = ns.namen + [state_attr(eid, 'friendly_name') or eid] %}
+                            {% endif %}
+                          {% endfor %}
+                          {{ ns.namen }}
+                    - if:
+                        - condition: template
+                          value_template: "{{ nog_nat | count > 0 }}"
+                      then:
+                        - variables:
+                            herinnering_tekst: "Er wordt nog steeds water gedetecteerd bij: {{ nog_nat | join(', ') }}."
+                        - if:
+                            - condition: template
+                              value_template: "{{ stuur_ha_melding_in }}"
+                          then:
+                            - action: persistent_notification.create
+                              data:
+                                notification_id: "{{ melding_id }}"
+                                title: "Waterlekkage gedetecteerd"
+                                message: "{{ herinnering_tekst }}"
+                        - if:
+                            - condition: template
+                              value_template: "{{ telefoons_gekozen }}"
+                          then:
+                            - action: notify.send_message
+                              continue_on_error: true
+                              target:
+                                entity_id: !input meldings_apparaten
+                              data:
+                                title: "Waterlekkage gedetecteerd"
+                                message: "{{ herinnering_tekst }}"
+
+          - wait_template: "{{ expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count == 0 }}"
+          - if:
+              - condition: template
+                value_template: "{{ stuur_ha_melding_in }}"
+            then:
+              - action: persistent_notification.dismiss
+                data:
+                  notification_id: "{{ melding_id }}"
