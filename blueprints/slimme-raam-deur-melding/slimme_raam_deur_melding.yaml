@@ -1,0 +1,407 @@
+blueprint:
+  name: Raam- en deurmelding
+  description: >-
+    Waarschuwt wanneer één of meer ramen of deuren te lang open blijven staan
+    of wanneer iedereen het huis verlaat terwijl er nog iets open staat. Houdt
+    optioneel rekening met buitentemperatuur en stille uren (vertrekmeldingen
+    komen altijd door) en ruimt de Home Assistant-melding automatisch op zodra
+    alle bewaakte ramen en deuren weer echt dicht zijn.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/slimme-raam-deur-melding/slimme_raam_deur_melding.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    sensoren:
+      name: Ramen en deuren
+      icon: mdi:window-open-variant
+      description: Kies één of meer contact- of deursensoren die je wilt bewaken.
+      input:
+        raam_deur_sensoren:
+          name: Raam- en deursensoren
+          description: Alle gekozen sensoren worden samen bewaakt.
+          selector:
+            entity:
+              domain: binary_sensor
+              device_class:
+                - window
+                - door
+                - opening
+                - garage_door
+              multiple: true
+        wachttijd:
+          name: Wachttijd voordat een melding komt
+          default:
+            minutes: 15
+          selector:
+            duration: {}
+        meld_bij_vertrek:
+          name: Direct melden als iedereen vertrekt
+          description: >-
+            Stuur direct een waarschuwing als niemand meer thuis is (zone.home
+            wordt 0) terwijl een raam of deur nog open staat. Deze melding komt
+            altijd door, ook tijdens stille uren en ongeacht de buitentemperatuur.
+          default: true
+          selector:
+            boolean: {}
+
+    context:
+      name: Buitentemperatuur en stille uren
+      icon: mdi:weather-partly-cloudy
+      description: Voorkom onnodige meldingen op warme dagen of 's nachts.
+      collapsed: true
+      input:
+        temperatuur_sensor:
+          name: Buitentemperatuursensor (optioneel)
+          description: >-
+            Als je hier een sensor kiest, komt de normale open-melding alleen
+            wanneer het buiten koeler is dan de ingestelde grens. De melding bij
+            vertrek komt altijd door.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: temperature
+        max_buitentemperatuur:
+          name: Alleen melden onder buitentemperatuur (°C)
+          default: 18
+          selector:
+            number:
+              min: -10
+              max: 35
+              step: 1
+              unit_of_measurement: "°C"
+              mode: slider
+        stille_uren_actief:
+          name: Stille uren gebruiken
+          description: >-
+            Stelt de eerste gewone open-melding uit tot het einde van de stille
+            uren en slaat herinneringen tijdens stille uren over. De melding bij vertrek
+            komt altijd direct door.
+          default: false
+          selector:
+            boolean: {}
+        stille_uren_start:
+          name: Begin stille uren
+          default: "22:30:00"
+          selector:
+            time: {}
+        stille_uren_einde:
+          name: Einde stille uren
+          default: "07:30:00"
+          selector:
+            time: {}
+
+    herinnering:
+      name: Herhaalherinnering
+      icon: mdi:bell-sleep-outline
+      description: Herhaal de melding rustig zolang er nog iets open staat.
+      collapsed: true
+      input:
+        herinnering_actief:
+          name: Herinnering herhalen
+          default: false
+          selector:
+            boolean: {}
+        herinnering_interval:
+          name: Tijd tussen herinneringen
+          default:
+            minutes: 30
+          selector:
+            duration: {}
+        max_herinneringen:
+          name: Maximaal aantal herinneringen
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 10
+              step: 1
+              mode: slider
+
+    meldingen:
+      name: Meldingen en acties
+      icon: mdi:bell-ring-outline
+      description: Kies hoe je de melding ontvangt.
+      input:
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          description: Wordt automatisch weer gewist zodra alle gekozen ramen en deuren weer dicht zijn, ook na een lange open periode.
+          default: true
+          selector:
+            boolean: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        meld_bij_sluiten:
+          name: Ook melden wanneer alles weer dicht is
+          default: false
+          selector:
+            boolean: {}
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Beschikbare variabelen: {{ melding_titel }}, {{ melding_bericht }}
+            en {{ open_namen }}.
+          default: []
+          selector:
+            action: {}
+
+mode: restart
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    id: te_lang_open
+    entity_id: !input raam_deur_sensoren
+    to: "on"
+    for: !input wachttijd
+  - trigger: numeric_state
+    id: vertrek
+    entity_id: zone.home
+    below: 1
+  - trigger: state
+    id: alles_dicht
+    entity_id: !input raam_deur_sensoren
+    to: "off"
+    for:
+      seconds: 2
+
+variables:
+  sensoren_in: !input raam_deur_sensoren
+  meld_bij_vertrek_in: !input meld_bij_vertrek
+  temperatuur_sensor_in: !input temperatuur_sensor
+  max_buitentemperatuur_in: !input max_buitentemperatuur
+  stille_uren_actief_in: !input stille_uren_actief
+  stille_uren_start_in: !input stille_uren_start
+  stille_uren_einde_in: !input stille_uren_einde
+  herinnering_actief_in: !input herinnering_actief
+  max_herinneringen_in: !input max_herinneringen
+  stuur_ha_melding_in: !input stuur_ha_melding
+  meldings_apparaten_in: !input meldings_apparaten
+  meld_bij_sluiten_in: !input meld_bij_sluiten
+  melding_id: >-
+    slimme_raam_deur_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+  sensoren_lijst: >-
+    {{ sensoren_in if sensoren_in is iterable and sensoren_in is not string else ([sensoren_in] if sensoren_in else []) }}
+  alle_dicht: >-
+    {{ (sensoren_lijst | count > 0) and (expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count == 0) }}
+  open_namen: >-
+    {% set ns = namespace(namen=[]) %}
+    {% for eid in sensoren_lijst %}
+      {% if is_state(eid, 'on') %}
+        {% set ns.namen = ns.namen + [state_attr(eid, 'friendly_name') or eid] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.namen }}
+  is_vertrek: "{{ trigger.id == 'vertrek' }}"
+  is_alles_dicht_trigger: "{{ trigger.id == 'alles_dicht' }}"
+  temperatuur_ok: >-
+    {% if is_vertrek or (temperatuur_sensor_in | string | length == 0) or (not is_number(states(temperatuur_sensor_in))) %}
+      {{ true }}
+    {% else %}
+      {{ (states(temperatuur_sensor_in) | float) < (max_buitentemperatuur_in | float) }}
+    {% endif %}
+  melding_titel: >-
+    {% if is_vertrek %}
+      Let op: raam of deur nog open bij vertrek
+    {% else %}
+      Raam of deur staat nog open
+    {% endif %}
+  melding_bericht: >-
+    {% if is_vertrek %}
+      Er is niemand meer thuis, maar het volgende staat nog open: {{ open_namen | join(', ') }}.
+    {% else %}
+      Nog open: {{ open_namen | join(', ') }}.
+    {% endif %}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% if is_alles_dicht_trigger %}
+        {{ alle_dicht }}
+      {% else %}
+        {{ (open_namen | count > 0) and ((not is_vertrek) or meld_bij_vertrek_in) and temperatuur_ok }}
+      {% endif %}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ is_alles_dicht_trigger }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ stuur_ha_melding_in }}"
+        then:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "{{ melding_id }}"
+      - stop: "Alle ramen en deuren zijn dicht; eventuele oude melding is opgeruimd."
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set nu = now().strftime('%H:%M:%S') %}
+          {% set s = stille_uren_start_in %}
+          {% set e = stille_uren_einde_in %}
+          {{ (not is_vertrek) and stille_uren_actief_in and ((nu >= s or nu < e) if s > e else (nu >= s and nu < e)) }}
+    then:
+      - wait_for_trigger:
+          - trigger: time
+            at: !input stille_uren_einde
+          - trigger: template
+            value_template: "{{ expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count == 0 }}"
+        timeout:
+          hours: 18
+        continue_on_timeout: true
+      - if:
+          - condition: template
+            value_template: "{{ expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count == 0 }}"
+        then:
+          - stop: "Alle ramen en deuren zijn tijdens de stille uren gesloten."
+
+  - variables:
+      actueel_open_lijst: >-
+        {% set ns = namespace(namen=[]) %}
+        {% for eid in sensoren_lijst %}
+          {% if is_state(eid, 'on') %}
+            {% set ns.namen = ns.namen + [state_attr(eid, 'friendly_name') or eid] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.namen }}
+      melding_bericht_actueel: >-
+        {% if is_vertrek %}
+          Er is niemand meer thuis, maar het volgende staat nog open: {{ actueel_open_lijst | join(', ') }}.
+        {% else %}
+          Nog open: {{ actueel_open_lijst | join(', ') }}.
+        {% endif %}
+
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ melding_id }}"
+          title: "{{ melding_titel | trim }}"
+          message: "{{ melding_bericht_actueel | trim }}"
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+          {{ lijst | count > 0 }}
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: !input meldings_apparaten
+        data:
+          title: "{{ melding_titel | trim }}"
+          message: "{{ melding_bericht_actueel | trim }}"
+
+  - sequence: !input extra_acties
+
+  - if:
+      - condition: template
+        value_template: "{{ herinnering_actief_in }}"
+    then:
+      - repeat:
+          while:
+            - condition: template
+              value_template: >-
+                {{ repeat.index <= (max_herinneringen_in | int(3)) and (expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count > 0) }}
+          sequence:
+            - wait_template: >-
+                {{ expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count == 0 }}
+              timeout: !input herinnering_interval
+              continue_on_timeout: true
+            - if:
+                - condition: template
+                  value_template: "{{ expand(sensoren_lijst) | selectattr('state', 'eq', 'on') | list | count > 0 }}"
+              then:
+                - variables:
+                    in_stille_uren: >-
+                      {% set nu = now().strftime('%H:%M:%S') %}
+                      {% set s = stille_uren_start_in %}
+                      {% set e = stille_uren_einde_in %}
+                      {{ stille_uren_actief_in and ((nu >= s or nu < e) if s > e else (nu >= s and nu < e)) }}
+                    actueel_open: >-
+                      {% set ns = namespace(namen=[]) %}
+                      {% for eid in sensoren_lijst %}
+                        {% if is_state(eid, 'on') %}
+                          {% set ns.namen = ns.namen + [state_attr(eid, 'friendly_name') or eid] %}
+                        {% endif %}
+                      {% endfor %}
+                      {{ ns.namen | join(', ') }}
+                    herinnering_tekst: "Nog steeds open: {{ actueel_open }}."
+                - if:
+                    - condition: template
+                      value_template: "{{ not in_stille_uren }}"
+                  then:
+                    - if:
+                        - condition: template
+                          value_template: "{{ stuur_ha_melding_in }}"
+                      then:
+                        - action: persistent_notification.create
+                          data:
+                            notification_id: "{{ melding_id }}"
+                            title: "{{ melding_titel | trim }}"
+                            message: "{{ herinnering_tekst }}"
+                    - if:
+                        - condition: template
+                          value_template: >-
+                            {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+                            {{ lijst | count > 0 }}
+                      then:
+                        - action: notify.send_message
+                          continue_on_error: true
+                          target:
+                            entity_id: !input meldings_apparaten
+                          data:
+                            title: "{{ melding_titel | trim }}"
+                            message: "{{ herinnering_tekst }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count > 0 }}"
+    then:
+      - wait_template: >-
+          {{ expand(sensoren_lijst) | selectattr('state', 'ne', 'off') | list | count == 0 }}
+        timeout:
+          hours: 24
+        continue_on_timeout: false
+
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: "{{ melding_id }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ meld_bij_sluiten_in }}"
+    then:
+      - if:
+          - condition: template
+            value_template: >-
+              {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+              {{ lijst | count > 0 }}
+        then:
+          - action: notify.send_message
+            continue_on_error: true
+            target:
+              entity_id: !input meldings_apparaten
+            data:
+              title: "Weer dicht"
+              message: "Alle bewaakte ramen en deuren zijn weer gesloten."
