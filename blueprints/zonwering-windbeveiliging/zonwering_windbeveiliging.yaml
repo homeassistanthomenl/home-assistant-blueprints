@@ -1,0 +1,358 @@
+blueprint:
+  name: Zonwering met windbeveiliging
+  description: >-
+    Laat screens of rolluiken zakken als de zon op de gevel staat, het licht
+    sterk genoeg is en het buiten warm genoeg is, en weer omhoog als dat niet
+    meer zo is. Staat er een windsensor, dan gaat de zonwering bij harde wind
+    altijd omhoog, ook als je hem zelf hebt bediend. Een minimale tijd tussen
+    bewegingen voorkomt dat de zonwering steeds op en neer gaat. Met een
+    optionele pauzeerschakelaar laat je de zonwering met rust; zet je die weer
+    uit, dan wordt de stand direct opnieuw bepaald.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/zonwering-windbeveiliging/zonwering_windbeveiliging.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    basis:
+      name: Zonwering
+      icon: mdi:window-shutter
+      description: Kies de screens of rolluiken en geef aan waar de zon op de gevel staat.
+      input:
+        zonwering:
+          name: Screens of rolluiken
+          description: Bedoeld voor zonwering die zakt om de zon tegen te houden (dicht = omlaag).
+          selector:
+            entity:
+              domain: cover
+              multiple: true
+        gevel_richting:
+          name: Richting van de gevel (graden)
+          description: De kompasrichting waar de gevel op uitkijkt. 0 = noord, 90 = oost, 180 = zuid, 270 = west.
+          default: 180
+          selector:
+            number:
+              min: 0
+              max: 359
+              step: 1
+              unit_of_measurement: "°"
+              mode: box
+        gevel_hoek:
+          name: Hoeveel graden links en rechts van die richting telt de zon mee
+          default: 85
+          selector:
+            number:
+              min: 10
+              max: 90
+              step: 5
+              unit_of_measurement: "°"
+              mode: slider
+        minimale_zonhoogte:
+          name: Zonwering omlaag bij zonhoogte op of boven (graden)
+          description: Bij een lage zon schijnt de zon onder een afdak of diep naar binnen; kies dan een lagere waarde.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 1
+              unit_of_measurement: "°"
+              mode: slider
+
+    voorwaarden:
+      name: Licht en temperatuur
+      icon: mdi:white-balance-sunny
+      description: Laat de zonwering alleen zakken als het echt zonnig en warm genoeg is.
+      collapsed: true
+      input:
+        lux_sensor:
+          name: Lichtsterktesensor (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: illuminance
+        lux_drempel:
+          name: Zonwering omlaag bij lichtsterkte op of boven (lux)
+          default: 20000
+          selector:
+            number:
+              min: 1000
+              max: 100000
+              step: 1000
+              unit_of_measurement: lx
+              mode: box
+        temperatuur_sensor:
+          name: Buitentemperatuursensor (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: temperature
+        temperatuur_drempel:
+          name: Zonwering omlaag bij buitentemperatuur op of boven (°C)
+          default: 20
+          selector:
+            number:
+              min: 0
+              max: 35
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+        begin_tijd:
+          name: Niet vóór dit tijdstip omlaag
+          default: "08:00:00"
+          selector:
+            time: {}
+        eind_tijd:
+          name: Niet na dit tijdstip omlaag
+          default: "21:00:00"
+          selector:
+            time: {}
+
+    wind:
+      name: Windbeveiliging
+      icon: mdi:weather-windy
+      description: Laat de zonwering omhoog gaan bij harde wind.
+      collapsed: true
+      input:
+        wind_sensor:
+          name: Windsensor (optioneel)
+          description: Gebruik bij voorkeur een sensor voor windstoten.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class:
+                - wind_speed
+        wind_drempel:
+          name: Omhoog bij wind op of boven
+          description: Gebruik dezelfde eenheid als je windsensor (bijvoorbeeld km/h of m/s).
+          default: 40
+          selector:
+            number:
+              min: 1
+              max: 120
+              step: 1
+              mode: box
+        wind_veilig_onder:
+          name: Wind weer veilig onder
+          description: >-
+            Pas als de wind onder deze waarde zakt, mag de zonwering weer
+            omlaag. Kies een lagere waarde dan de winddrempel.
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 120
+              step: 1
+              mode: box
+
+    gedrag:
+      name: Gedrag
+      icon: mdi:tune
+      collapsed: true
+      input:
+        weer_omhoog:
+          name: Weer omhoog als zonwering niet meer nodig is
+          description: Zet dit uit als de zonwering 's avonds dicht moet blijven, bijvoorbeeld voor privacy.
+          default: true
+          selector:
+            boolean: {}
+        minimale_tussentijd:
+          name: Minimale tijd tussen twee bewegingen
+          description: Geldt niet voor de windbeveiliging; die gaat altijd direct omhoog.
+          default:
+            minutes: 15
+          selector:
+            duration: {}
+        pauze_schakelaar:
+          name: Pauzeerschakelaar (optioneel)
+          description: >-
+            Zolang deze schakelaar of helper aan staat, beweegt de automatisering
+            de zonwering niet, behalve bij harde wind.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - switch
+
+mode: queued
+max: 10
+
+trigger_variables:
+  pauze_schakelaar_trig: !input pauze_schakelaar
+  wind_sensor_trig: !input wind_sensor
+  lux_sensor_trig: !input lux_sensor
+  temperatuur_sensor_trig: !input temperatuur_sensor
+
+triggers:
+  - trigger: time_pattern
+    id: controle
+    minutes: "/5"
+  - trigger: state
+    id: controle
+    entity_id:
+      - sun.sun
+  - trigger: homeassistant
+    id: controle
+    event: start
+  - trigger: time
+    id: controle
+    at: !input begin_tijd
+  - trigger: time
+    id: controle
+    at: !input eind_tijd
+  - trigger: time_pattern
+    id: sensor_controle
+    minutes: "/1"
+  - trigger: time_pattern
+    id: sensor_wijziging
+    seconds: "/5"
+  - trigger: template
+    id: pauze_uit
+    value_template: >-
+      {{ (pauze_schakelaar_trig | string | length > 0) and is_state(pauze_schakelaar_trig, 'off') }}
+
+variables:
+  zonwering_in: !input zonwering
+  gevel_richting_in: !input gevel_richting
+  gevel_hoek_in: !input gevel_hoek
+  minimale_zonhoogte_in: !input minimale_zonhoogte
+  lux_sensor_in: !input lux_sensor
+  lux_drempel_in: !input lux_drempel
+  temperatuur_sensor_in: !input temperatuur_sensor
+  temperatuur_drempel_in: !input temperatuur_drempel
+  begin_tijd_in: !input begin_tijd
+  eind_tijd_in: !input eind_tijd
+  wind_sensor_in: !input wind_sensor
+  wind_drempel_in: !input wind_drempel
+  wind_veilig_onder_in: !input wind_veilig_onder
+  weer_omhoog_in: !input weer_omhoog
+  pauze_schakelaar_in: !input pauze_schakelaar
+  covers: >-
+    {{ zonwering_in if zonwering_in is iterable and zonwering_in is not string else ([zonwering_in] if zonwering_in else []) }}
+  zon_azimut: "{{ state_attr('sun.sun', 'azimuth') }}"
+  zon_hoogte: "{{ state_attr('sun.sun', 'elevation') }}"
+  zon_op_gevel: >-
+    {% if zon_azimut is none or zon_hoogte is none %}
+      {{ false }}
+    {% else %}
+      {% set verschil = ((zon_azimut | float) - (gevel_richting_in | float) + 180) % 360 - 180 %}
+      {{ (verschil | abs) <= (gevel_hoek_in | float) and (zon_hoogte | float) >= (minimale_zonhoogte_in | float) }}
+    {% endif %}
+  binnen_tijd: >-
+    {% set nu = now().strftime('%H:%M:%S') %}
+    {% set s = begin_tijd_in %}
+    {% set e = eind_tijd_in %}
+    {{ (nu >= s and nu < e) if s <= e else (nu >= s or nu < e) }}
+  licht_ok: >-
+    {% if lux_sensor_in | string | length == 0 %}
+      {{ true }}
+    {% else %}
+      {{ is_number(states(lux_sensor_in)) and (states(lux_sensor_in) | float) >= (lux_drempel_in | float) }}
+    {% endif %}
+  temperatuur_ok: >-
+    {% if temperatuur_sensor_in | string | length == 0 %}
+      {{ true }}
+    {% else %}
+      {{ is_number(states(temperatuur_sensor_in)) and (states(temperatuur_sensor_in) | float) >= (temperatuur_drempel_in | float) }}
+    {% endif %}
+  wind_nu: >-
+    {% if wind_sensor_in | string | length > 0 and is_number(states(wind_sensor_in)) %}
+      {{ states(wind_sensor_in) | float }}
+    {% else %}
+      {{ none }}
+    {% endif %}
+  wind_te_hard: >-
+    {{ wind_nu is not none and (wind_nu | float) >= (wind_drempel_in | float) }}
+  wind_onbekend: >-
+    {{ (wind_sensor_in | string | length > 0) and wind_nu is none }}
+  wind_nog_niet_veilig: >-
+    {{ wind_nu is not none and (wind_nu | float) >= (wind_veilig_onder_in | float) }}
+  gepauzeerd: >-
+    {{ (pauze_schakelaar_in | string | length > 0) and is_state(pauze_schakelaar_in, 'on') }}
+  minimale_tussentijd_in: !input minimale_tussentijd
+  minimale_tussentijd_s: >-
+    {% set d = minimale_tussentijd_in if minimale_tussentijd_in is mapping else {} %}
+    {{ (d.get('hours', 0) | int(0)) * 3600 + (d.get('minutes', 0) | int(0)) * 60 + (d.get('seconds', 0) | int(0)) }}
+  zonwering_nodig: >-
+    {{ zon_op_gevel and binnen_tijd and licht_ok and temperatuur_ok and not wind_te_hard and not wind_nog_niet_veilig and not wind_onbekend }}
+
+actions:
+  - choose:
+      # Harde wind: altijd omhoog
+      - conditions:
+          - condition: template
+            value_template: "{{ wind_te_hard }}"
+        sequence:
+          - variables:
+              te_beschermen: >-
+                {{ expand(covers) | rejectattr('state', 'in', ['open', 'opening', 'unavailable', 'unknown']) | map(attribute='entity_id') | list }}
+          - if:
+              - condition: template
+                value_template: "{{ te_beschermen | count > 0 }}"
+            then:
+              - action: cover.open_cover
+                continue_on_error: true
+                target:
+                  entity_id: "{{ te_beschermen }}"
+
+      # Gepauzeerd of wind onbekend: niets doen
+      - conditions:
+          - condition: template
+            value_template: "{{ gepauzeerd or wind_onbekend }}"
+        sequence:
+          - stop: "Gepauzeerd of windsensor onbereikbaar."
+
+      # Zonwering omlaag
+      - conditions:
+          - condition: template
+            value_template: "{{ zonwering_nodig }}"
+        sequence:
+          - variables:
+              te_sluiten: >-
+                {% set ns = namespace(lijst=[]) %}
+                {% for c in expand(covers) %}
+                  {% if c.state in ['open', 'opening'] %}
+                      {% if (now() - c.last_changed).total_seconds() >= (minimale_tussentijd_s | int(0)) %}
+                      {% set ns.lijst = ns.lijst + [c.entity_id] %}
+                    {% endif %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.lijst }}
+          - if:
+              - condition: template
+                value_template: "{{ te_sluiten | count > 0 }}"
+            then:
+              - action: cover.close_cover
+                continue_on_error: true
+                target:
+                  entity_id: "{{ te_sluiten }}"
+
+      # Zonwering niet meer nodig: omhoog
+      - conditions:
+          - condition: template
+            value_template: "{{ weer_omhoog_in and not wind_nog_niet_veilig }}"
+        sequence:
+          - variables:
+              te_openen: >-
+                {% set ns = namespace(lijst=[]) %}
+                {% for c in expand(covers) %}
+                  {% if c.state in ['closed', 'closing'] %}
+                    {% if (now() - c.last_changed).total_seconds() >= (minimale_tussentijd_s | int(0)) %}
+                      {% set ns.lijst = ns.lijst + [c.entity_id] %}
+                    {% endif %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.lijst }}
+          - if:
+              - condition: template
+                value_template: "{{ te_openen | count > 0 }}"
+            then:
+              - action: cover.open_cover
+                continue_on_error: true
+                target:
+                  entity_id: "{{ te_openen }}"

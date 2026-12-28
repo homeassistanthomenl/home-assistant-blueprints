@@ -1,0 +1,297 @@
+blueprint:
+  name: Alles uit bij vertrek
+  description: >-
+    Schakelt gekozen lampen, schakelaars, ventilatoren en mediaspelers uit
+    zodra iedereen het huis heeft verlaten. De blueprint wacht eerst een
+    instelbare tijd en controleert daarna opnieuw of er echt niemand thuis is,
+    zodat een korte hapering in de aanwezigheidsdetectie niets uitzet. Zet
+    optioneel de thermostaat lager en stuurt een melding met wat er is
+    uitgezet. Met een optionele pauzeerschakelaar (bijvoorbeeld voor een
+    huisdier of logees) laat je alles met rust.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/alles-uit-bij-vertrek/alles_uit_bij_vertrek.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    vertrek:
+      name: Vertrek
+      icon: mdi:home-export-outline
+      description: Bepaal wanneer het huis als verlaten geldt.
+      input:
+        aanwezigheid:
+          name: Aanwezigheid (zone of persoon)
+          description: >-
+            Standaard zone.home: die telt hoeveel personen thuis zijn en wordt 0
+            als iedereen weg is. Je kunt ook één persoon (person) kiezen; dan
+            geldt 'niet thuis' als vertrek.
+          default: zone.home
+          selector:
+            entity:
+              domain:
+                - zone
+                - person
+        vertrek_vertraging:
+          name: Wachttijd na vertrek
+          description: >-
+            Zo lang moet iedereen weg zijn voordat er iets wordt uitgezet. Komt
+            er in die tijd iemand thuis, dan gebeurt er niets.
+          default:
+            minutes: 5
+          selector:
+            duration: {}
+
+    apparaten:
+      name: Wat er uit moet
+      icon: mdi:power-plug-off-outline
+      description: Kies de apparaten die bij vertrek uitgeschakeld moeten worden.
+      input:
+        uit_te_zetten:
+          name: Apparaten die uit moeten
+          description: >-
+            Lampen, schakelaars (bijvoorbeeld slimme stekkers), ventilatoren of
+            mediaspelers. Kies niets als je alleen de thermostaat wilt aanpassen.
+          default: []
+          selector:
+            target:
+              entity:
+                - domain: light
+                - domain: switch
+                - domain: fan
+                - domain: media_player
+        niet_uitzetten:
+          name: Uitzonderingen (niet uitzetten)
+          description: >-
+            Apparaten die aan moeten blijven, bijvoorbeeld als je hierboven een
+            hele ruimte of een label hebt gekozen.
+          default: []
+          selector:
+            entity:
+              domain:
+                - light
+                - switch
+                - fan
+                - media_player
+              multiple: true
+
+    thermostaat:
+      name: Thermostaat bij vertrek (optioneel)
+      icon: mdi:thermostat
+      description: Zet de verwarming lager als iedereen weg is.
+      collapsed: true
+      input:
+        klimaat:
+          name: Thermostaat (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: climate
+        vertrek_temperatuur:
+          name: Temperatuur bij vertrek (°C)
+          description: >-
+            De thermostaat wordt alleen lager gezet. Staat hij al op deze
+            temperatuur of lager, of staat hij uit, dan verandert er niets.
+          default: 15
+          selector:
+            number:
+              min: 5
+              max: 25
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+
+    opties:
+      name: Pauze en meldingen
+      icon: mdi:bell-outline
+      description: Houd de automatisering tijdelijk tegen en kies hoe je een melding krijgt.
+      collapsed: true
+      input:
+        pauze_schakelaar:
+          name: Pauzeerschakelaar (optioneel)
+          description: >-
+            Zolang deze schakelaar of helper aan staat, wordt er bij vertrek
+            niets uitgezet en niets aangepast.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - switch
+        alleen_melden_bij_wijziging:
+          name: Alleen melden als er iets is uitgezet of aangepast
+          default: true
+          selector:
+            boolean: {}
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          default: false
+          selector:
+            boolean: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Worden uitgevoerd nadat alles is uitgezet. Beschikbare variabele:
+            {{ uitgezette_namen }}.
+          default: []
+          selector:
+            action: {}
+
+mode: restart
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    id: vertrek
+    entity_id: !input aanwezigheid
+    not_to:
+      - unavailable
+      - unknown
+    for: !input vertrek_vertraging
+
+variables:
+  aanwezigheid_in: !input aanwezigheid
+  uit_te_zetten_in: !input uit_te_zetten
+  niet_uitzetten_in: !input niet_uitzetten
+  klimaat_in: !input klimaat
+  vertrek_temperatuur_in: !input vertrek_temperatuur
+  pauze_schakelaar_in: !input pauze_schakelaar
+  alleen_melden_bij_wijziging_in: !input alleen_melden_bij_wijziging
+  stuur_ha_melding_in: !input stuur_ha_melding
+  meldings_apparaten_in: !input meldings_apparaten
+  iedereen_weg: >-
+    {% set s = states(aanwezigheid_in) %}
+    {% if aanwezigheid_in.startswith('zone.') %}
+      {{ is_number(s) and (s | float) == 0 }}
+    {% else %}
+      {{ s == 'not_home' }}
+    {% endif %}
+  gepauzeerd: >-
+    {{ (pauze_schakelaar_in | string | length > 0) and is_state(pauze_schakelaar_in, 'on') }}
+  uitzonderingen: >-
+    {{ niet_uitzetten_in if niet_uitzetten_in is iterable and niet_uitzetten_in is not string else ([niet_uitzetten_in] if niet_uitzetten_in else []) }}
+  doel_entiteiten: >-
+    {% set t = uit_te_zetten_in if uit_te_zetten_in is mapping else {'entity_id': uit_te_zetten_in} %}
+    {% set ns = namespace(lijst=[]) %}
+    {% set e = t.get('entity_id', []) %}
+    {% set ns.lijst = ns.lijst + (e if e is iterable and e is not string else ([e] if e else [])) %}
+    {% set d = t.get('device_id', []) %}
+    {% for dev in (d if d is iterable and d is not string else ([d] if d else [])) %}
+      {% set ns.lijst = ns.lijst + device_entities(dev) %}
+    {% endfor %}
+    {% set a = t.get('area_id', []) %}
+    {% for ar in (a if a is iterable and a is not string else ([a] if a else [])) %}
+      {% set ns.lijst = ns.lijst + area_entities(ar) %}
+    {% endfor %}
+    {% set l = t.get('label_id', []) %}
+    {% for lb in (l if l is iterable and l is not string else ([l] if l else [])) %}
+      {% set ns.lijst = ns.lijst + label_entities(lb) %}
+    {% endfor %}
+    {% set f = t.get('floor_id', []) %}
+    {% for fl in (f if f is iterable and f is not string else ([f] if f else [])) %}
+      {% set ns.lijst = ns.lijst + floor_entities(fl) %}
+    {% endfor %}
+    {{ ns.lijst | select('in', integration_entities('group') + states | map(attribute='entity_id') | list) | select('match', '^(light|switch|fan|media_player)\\.') | reject('in', uitzonderingen) | unique | list }}
+  aan_entiteiten: >-
+    {{ expand(doel_entiteiten) | rejectattr('state', 'in', ['off', 'unavailable', 'unknown', 'standby']) | map(attribute='entity_id') | list }}
+  uitgezette_namen: >-
+    {{ expand(aan_entiteiten) | map(attribute='name') | list }}
+  klimaat_aanpassen: >-
+    {% if klimaat_in | string | length == 0 or states(klimaat_in) in ['off', 'unavailable', 'unknown'] %}
+      {{ false }}
+    {% else %}
+      {% set doel = state_attr(klimaat_in, 'temperature') %}
+      {{ doel is not none and is_number(doel) and (doel | float) > (vertrek_temperatuur_in | float) }}
+    {% endif %}
+  melding_id: >-
+    alles_uit_bij_vertrek_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+
+conditions:
+  - condition: trigger
+    id: vertrek
+  - condition: template
+    value_template: "{{ iedereen_weg and not gepauzeerd }}"
+
+actions:
+  - variables:
+      aantal_uit: "{{ aan_entiteiten | count }}"
+      namen_vooraf: "{{ uitgezette_namen }}"
+      klimaat_wordt_aangepast: "{{ klimaat_aanpassen }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ aantal_uit > 0 }}"
+    then:
+      - action: homeassistant.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ aan_entiteiten }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ klimaat_wordt_aangepast }}"
+    then:
+      - action: climate.set_temperature
+        continue_on_error: true
+        target:
+          entity_id: "{{ klimaat_in }}"
+        data:
+          temperature: !input vertrek_temperatuur
+
+  - variables:
+      delen: >-
+        {% set ns = namespace(d=[]) %}
+        {% if aantal_uit == 1 %}
+          {% set ns.d = ns.d + ['1 apparaat uitgezet: ' + (namen_vooraf | join(', '))] %}
+        {% elif aantal_uit > 1 %}
+          {% set ns.d = ns.d + [(aantal_uit | string) + ' apparaten uitgezet: ' + (namen_vooraf | join(', '))] %}
+        {% endif %}
+        {% if klimaat_wordt_aangepast %}
+          {% set ns.d = ns.d + ['de thermostaat staat nu op ' + (vertrek_temperatuur_in | string) + ' °C'] %}
+        {% endif %}
+        {{ ns.d }}
+      melding_titel: "Iedereen is weg"
+      melding_bericht: >-
+        {% if delen | count == 0 %}
+          Er was niets dat uitgezet of aangepast moest worden.
+        {% else %}
+          {% set zin = delen | join('; ') %}{{ zin[:1] | upper }}{{ zin[1:] }}.
+        {% endif %}
+      melden: >-
+        {{ (not alleen_melden_bij_wijziging_in) or (delen | count > 0) }}
+
+  - if:
+      - condition: template
+        value_template: "{{ melden and stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ melding_id }}"
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+          {{ melden and (lijst | count > 0) }}
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: !input meldings_apparaten
+        data:
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - sequence: !input extra_acties
