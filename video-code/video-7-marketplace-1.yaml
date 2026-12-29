@@ -1,0 +1,10 @@
+# Video 7 (Marketplace-versie): PV Excess Control. Template-sensor die het minteken van de P1-meter omdraait (configuration.yaml).
+# Maak je de sensor als Template-helper in de interface, gebruik dan alleen de regel achter state.
+# Vervang sensor.p1_meter_vermogen door de vermogenssensor van je eigen P1-meter.
+template:
+  - sensor:
+      - name: "P1 export voor PV Excess"
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ -(states('sensor.p1_meter_vermogen') | float(0)) | round(0) }}"

@@ -1,0 +1,20 @@
+# Video 6: Energiedashboard bouwen. Manier 1: Markdown-kaart met de ingebouwde ha-alert.
+# Plak deze code in de code-editor van een Markdown-kaart.
+# Vervang sensor.huidige_stroomprijs door je eigen stroomprijs-entiteit.
+# De grens 0.15 is een voorbeeld. Pas die aan op je eigen contract.
+type: markdown
+content: |-
+  {% set p = states('sensor.huidige_stroomprijs') | float(0) %}
+  {% if p is lt(0) %}
+    <ha-alert alert-type="success" title="NEGATIEVE PRIJS: {{ '%.2f' | format(p) | replace('.', ',') }} €/kWh">
+      Je krijgt geld toe per kWh! Goed moment voor wasmachine, vaatwasser of auto.
+    </ha-alert>
+  {% elif p is le(0.15) %}
+    <ha-alert alert-type="info" title="LAGE PRIJS: {{ '%.2f' | format(p) | replace('.', ',') }} €/kWh">
+      Stroom is nu goedkoop. Prima moment voor grotere apparaten.
+    </ha-alert>
+  {% else %}
+    <ha-alert alert-type="error" title="HOGE PRIJS: {{ '%.2f' | format(p) | replace('.', ',') }} €/kWh">
+      Stroom is nu duur. Stel wasmachine, droger of opladen even uit.
+    </ha-alert>
+  {% endif %}

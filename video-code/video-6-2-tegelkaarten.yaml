@@ -1,0 +1,29 @@
+# Video 6: Energiedashboard bouwen. Manier 2: drie gekleurde Tegel-kaarten met zichtbaarheid.
+# Dit zijn drie losse kaarten. Voeg ze een voor een toe in dezelfde sectie, of plak ze samen in de ruwe configuratie-editor van het dashboard.
+# Vervang sensor.stroomprijs_status door je eigen statussensor, als die bij jou anders heet.
+- type: tile
+  entity: sensor.stroomprijs_status
+  name: Status
+  color: green
+  visibility:
+    - condition: state
+      entity: sensor.stroomprijs_status
+      state: "Negatief"
+
+- type: tile
+  entity: sensor.stroomprijs_status
+  name: Status
+  color: blue
+  visibility:
+    - condition: state
+      entity: sensor.stroomprijs_status
+      state: "Laag"
+
+- type: tile
+  entity: sensor.stroomprijs_status
+  name: Status
+  color: red
+  visibility:
+    - condition: state
+      entity: sensor.stroomprijs_status
+      state: "Hoog"

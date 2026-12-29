@@ -1,0 +1,11 @@
+# Video 2: Home Assistant voor beginners. Automatisering: lamp woonkamer aan bij zonsondergang.
+# Plak deze code in de YAML-editor van een nieuwe automatisering.
+# Vervang light.lamp_woonkamer door de entiteit van je eigen lamp of stekker.
+alias: Lamp woonkamer aan bij zonsondergang
+triggers:
+  - trigger: sun.sunset
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.lamp_woonkamer
+mode: single

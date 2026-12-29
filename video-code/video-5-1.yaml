@@ -1,0 +1,14 @@
+# Video 5: Hoeveel kost je stroom nu echt? Template-sensor voor de all-in stroomprijs (configuration.yaml).
+# Vervang sensor.nord_pool_nl_current_price door je eigen spotprijs-sensor.
+# De opslag van 0.15 EUR/kWh excl. btw is een rekenvoorbeeld. Pas die aan naar je eigen contract en de actuele belastingtarieven.
+template:
+  - sensor:
+      - name: "Stroomprijs all-in (rekenvoorbeeld)"
+        unique_id: stroomprijs_all_in_rekenvoorbeeld
+        unit_of_measurement: "EUR/kWh"
+        device_class: monetary
+        state_class: measurement
+        state: |
+          {% set spot = states('sensor.nord_pool_nl_current_price') | float(0) %}
+          {% set opslag_excl_btw = 0.15 %}
+          {{ ((spot + opslag_excl_btw) * 1.21) | round(4) }}

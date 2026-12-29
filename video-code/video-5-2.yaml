@@ -1,0 +1,20 @@
+# Video 5: Hoeveel kost je stroom nu echt? Automatisering: melding bij goedkope stroomprijs.
+# Plak deze code in de YAML-editor van een nieuwe automatisering.
+# Vervang sensor.stroomprijs_all_in_rekenvoorbeeld door je eigen all-in prijssensor, als die bij jou anders heet.
+# Pas de drempel (below), de tijden en de meldingsactie notify.notify aan op je eigen situatie.
+alias: "Melding bij goedkope stroomprijs"
+description: "Stuurt een melding zodra de all-in stroomprijs onder 0,15 EUR/kWh zakt."
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.stroomprijs_all_in_rekenvoorbeeld
+    below: 0.15
+conditions:
+  - condition: time
+    after: "08:00:00"
+    before: "21:00:00"
+actions:
+  - action: notify.notify
+    data:
+      title: "Goedkope stroom!"
+      message: "De stroomprijs is nu {{ states('sensor.stroomprijs_all_in_rekenvoorbeeld') }} EUR/kWh. Goed moment voor de vaatwasser of wasmachine."
+mode: single

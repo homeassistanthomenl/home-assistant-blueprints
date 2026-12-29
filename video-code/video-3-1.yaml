@@ -1,0 +1,15 @@
+# Video 3: Je P1-meter in Home Assistant. Automatisering: melding bij veel zonnestroom over.
+# Plak deze code in de YAML-editor van een nieuwe automatisering.
+# Vervang sensor.p1_meter_vermogen door de vermogenssensor van je eigen P1-meter.
+alias: Melding bij veel zonnestroom over
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.p1_meter_vermogen
+    below: -1000
+    for: "00:05:00"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: "Zonnestroom over!"
+      message: "Je levert meer dan 1000 W terug. Tijd voor de wasmachine?"
+mode: single

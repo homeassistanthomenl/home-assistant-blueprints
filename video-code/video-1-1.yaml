@@ -1,0 +1,30 @@
+# Video 1: Salderen stopt op 1 januari. Automatisering: meterstanden jaarwisseling vastleggen.
+# Plak deze code in de YAML-editor van een nieuwe automatisering.
+# Vervang de vier voorbeeld-sensoren (sensor.p1_meter_energie_import_tarief_1, sensor.p1_meter_energie_import_tarief_2,
+# sensor.p1_meter_energie_export_tarief_1 en sensor.p1_meter_energie_export_tarief_2) door de meterstanden van je eigen P1-meter.
+# Vervang MIJN_TELEFOON door de naam van je telefoon in de Home Assistant-app.
+alias: Meterstanden jaarwisseling vastleggen
+triggers:
+  - trigger: time
+    at: "00:00:10"
+conditions:
+  - condition: template
+    value_template: "{{ now().month == 1 and now().day == 1 }}"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: "Meterstanden {{ now().strftime('%d-%m-%Y %H:%M') }}"
+      message: |
+        Afname dal (1.8.1): {{ states('sensor.p1_meter_energie_import_tarief_1') }} kWh
+        Afname normaal (1.8.2): {{ states('sensor.p1_meter_energie_import_tarief_2') }} kWh
+        Teruglevering dal (2.8.1): {{ states('sensor.p1_meter_energie_export_tarief_1') }} kWh
+        Teruglevering normaal (2.8.2): {{ states('sensor.p1_meter_energie_export_tarief_2') }} kWh
+  - action: notify.mobile_app_MIJN_TELEFOON
+    data:
+      title: "Meterstanden jaarwisseling"
+      message: |
+        Afname dal: {{ states('sensor.p1_meter_energie_import_tarief_1') }} kWh
+        Afname normaal: {{ states('sensor.p1_meter_energie_import_tarief_2') }} kWh
+        Teruglevering dal: {{ states('sensor.p1_meter_energie_export_tarief_1') }} kWh
+        Teruglevering normaal: {{ states('sensor.p1_meter_energie_export_tarief_2') }} kWh
+mode: single

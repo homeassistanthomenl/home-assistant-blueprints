@@ -1,0 +1,16 @@
+# Video 1: Salderen stopt op 1 januari. Automatisering: melding bij veel teruglevering.
+# Plak deze code in de YAML-editor van een nieuwe automatisering.
+# Vervang sensor.p1_meter_vermogen door de vermogenssensor van je eigen P1-meter.
+# Vervang MIJN_TELEFOON door de naam van je telefoon in de Home Assistant-app.
+alias: Melding bij veel teruglevering
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.p1_meter_vermogen
+    below: -1000
+    for:
+      minutes: 10
+actions:
+  - action: notify.mobile_app_MIJN_TELEFOON
+    data:
+      message: "Je levert nu veel zonnestroom terug. Goed moment voor de wasmachine!"
+mode: single
