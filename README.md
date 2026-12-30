@@ -86,6 +86,46 @@ Map: [blueprints/vorstwaarschuwing](blueprints/vorstwaarschuwing/)
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhomeassistanthomenl%2Fhome-assistant-blueprints%2Fblob%2Fmain%2Fblueprints%2Fvorstwaarschuwing%2Fvorstwaarschuwing.yaml)
 
+### Zonnestroomoverschot-melding
+
+Krijg een melding als je zonnepanelen een tijd lang meer stroom terugleveren dan een gekozen drempel, zodat je bijvoorbeeld de vaatwasser of de droger op zonnestroom kunt laten draaien.
+
+Map: [blueprints/zonnestroom-overschot-melding](blueprints/zonnestroom-overschot-melding/)
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhomeassistanthomenl%2Fhome-assistant-blueprints%2Fblob%2Fmain%2Fblueprints%2Fzonnestroom-overschot-melding%2Fzonnestroom_overschot_melding.yaml)
+
+### Sluipverbruik-verklikker
+
+Zie aan het einde van de nacht of je huis meer stroom blijft verbruiken dan nodig, en wat dat sluipverbruik je per jaar ongeveer kost.
+
+Map: [blueprints/sluipverbruik-verklikker](blueprints/sluipverbruik-verklikker/)
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhomeassistanthomenl%2Fhome-assistant-blueprints%2Fblob%2Fmain%2Fblueprints%2Fsluipverbruik-verklikker%2Fsluipverbruik_verklikker.yaml)
+
+### Welkom thuis met tijdvakken
+
+Begroet je als je thuiskomt, en doet per tijdvak (ochtend, middag, avond en nacht) iets anders. Optioneel gaat de radio zacht aan voor een huisdier als iedereen weg is.
+
+Map: [blueprints/welkom-thuis-tijdvakken](blueprints/welkom-thuis-tijdvakken/)
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhomeassistanthomenl%2Fhome-assistant-blueprints%2Fblob%2Fmain%2Fblueprints%2Fwelkom-thuis-tijdvakken%2Fwelkom_thuis_tijdvakken.yaml)
+
+### Wakker worden met licht
+
+Laat het slaapkamerlicht langzaam aangaan vóór je wekker afgaat, zodat je wakker wordt met licht in plaats van alleen met geluid.
+
+Map: [blueprints/wakker-worden-met-licht](blueprints/wakker-worden-met-licht/)
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhomeassistanthomenl%2Fhome-assistant-blueprints%2Fblob%2Fmain%2Fblueprints%2Fwakker-worden-met-licht%2Fwakker_worden_met_licht.yaml)
+
+### Welterusten-check
+
+Zeg welterusten en laat Home Assistant de lampen en mediaspelers uitzetten en vertellen welke ramen of deuren nog openstaan en welke sloten niet op slot zijn.
+
+Map: [blueprints/welterusten-check](blueprints/welterusten-check/)
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhomeassistanthomenl%2Fhome-assistant-blueprints%2Fblob%2Fmain%2Fblueprints%2Fwelterusten-check%2Fwelterusten_check.yaml)
+
 ## Dashboards
 
 ### Gezinsdashboard met Secties

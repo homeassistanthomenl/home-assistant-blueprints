@@ -1,0 +1,849 @@
+blueprint:
+  name: Welkom thuis met tijdvakken
+  description: >-
+    Begroet je als je thuiskomt, en doet per tijdvak (ochtend, middag, avond en
+    nacht) iets anders. Je stelt de begin- en eindtijden zelf in en kiest per
+    tijdvak zelf wat er gebeurt: lampen met een helderheid, een scène, muziek of
+    radio, een melding of je eigen acties. Een tijdvak zonder acties betekent dat
+    er niets gebeurt, en een tijdvak mag over middernacht lopen. Je kiest of
+    alleen de eerste die thuiskomt de acties start, of iedereen die thuiskomt.
+    Met 'alleen als het donker is' gaan de lampen alleen aan als het donker is.
+    Optionele huisdierenstand: als iedereen weg is, gaat na een wachttijd de
+    radio aan op een gekozen speaker, zacht en met een rustige zender, met een
+    optionele maximale tijd. Komt er iemand thuis, dan gaat die radio eerst uit
+    en volgt daarna de gewone welkomstactie.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/welkom-thuis-tijdvakken/welkom_thuis_tijdvakken.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    wie:
+      name: Wie komt thuis
+      icon: mdi:home-account
+      description: Kies de personen en wanneer de welkomstacties starten.
+      input:
+        personen:
+          name: Personen
+          description: >-
+            Kies één of meer personen (person). De automatisering start zodra
+            één van deze personen thuiskomt.
+          selector:
+            entity:
+              domain: person
+              multiple: true
+        wie_start:
+          name: Wanneer starten de welkomstacties
+          description: >-
+            'Alleen de eerste die thuiskomt' start de acties alleen als eerst
+            iedereen weg was. 'Iedereen die thuiskomt' start de acties elke keer
+            dat iemand van de gekozen personen thuiskomt.
+          default: eerste
+          selector:
+            select:
+              mode: list
+              options:
+                - label: Alleen de eerste die thuiskomt
+                  value: eerste
+                - label: Iedereen die thuiskomt
+                  value: iedereen
+
+    tijdvakken:
+      name: Tijdvakken
+      icon: mdi:clock-outline
+      description: >-
+        Stel de begin- en eindtijden van de vier tijdvakken in. Een tijdvak
+        loopt van de begintijd tot de eindtijd. Ligt de eindtijd vóór de
+        begintijd, dan loopt het tijdvak over middernacht. Zijn begintijd en
+        eindtijd gelijk, dan wordt het tijdvak niet gebruikt. Overlappen twee
+        tijdvakken, dan geldt het eerste in deze volgorde: ochtend, middag,
+        avond, nacht.
+      collapsed: true
+      input:
+        ochtend_start:
+          name: Ochtend begint om
+          default: "06:00:00"
+          selector:
+            time: {}
+        ochtend_einde:
+          name: Ochtend eindigt om
+          default: "12:00:00"
+          selector:
+            time: {}
+        middag_start:
+          name: Middag begint om
+          default: "12:00:00"
+          selector:
+            time: {}
+        middag_einde:
+          name: Middag eindigt om
+          default: "18:00:00"
+          selector:
+            time: {}
+        avond_start:
+          name: Avond begint om
+          default: "18:00:00"
+          selector:
+            time: {}
+        avond_einde:
+          name: Avond eindigt om
+          default: "23:00:00"
+          selector:
+            time: {}
+        nacht_start:
+          name: Nacht begint om
+          default: "23:00:00"
+          selector:
+            time: {}
+        nacht_einde:
+          name: Nacht eindigt om
+          default: "06:00:00"
+          selector:
+            time: {}
+
+    ochtend:
+      name: Ochtend
+      icon: mdi:weather-sunset-up
+      description: Wat er gebeurt als iemand in de ochtend thuiskomt. Laat alles leeg als er niets moet gebeuren.
+      collapsed: true
+      input:
+        ochtend_lampen:
+          name: Lampen (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        ochtend_helderheid:
+          name: Helderheid van de lampen (%)
+          default: 80
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        ochtend_scene:
+          name: Scène (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: scene
+        ochtend_mediaspeler:
+          name: Mediaspeler voor muziek of radio (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: media_player
+        ochtend_media_id:
+          name: Wat er afgespeeld wordt (optioneel)
+          description: >-
+            Bijvoorbeeld een radiozender via Radio Browser
+            (media-source://radio_browser/...) of een afspeellijst. Laat leeg om
+            alleen het afspelen te hervatten.
+          default: ""
+          selector:
+            text: {}
+        ochtend_media_type:
+          name: Soort media
+          description: Meestal 'music'. Gebruik wat je mediaspeler verwacht.
+          default: music
+          selector:
+            text: {}
+        ochtend_melding_tekst:
+          name: Tekst van de melding (optioneel)
+          description: >-
+            Laat leeg als je geen melding wilt. Je kunt sjablonen gebruiken,
+            bijvoorbeeld {{ thuiskomer }} voor de naam van wie thuiskomt.
+          default: ""
+          selector:
+            text:
+              multiline: true
+        ochtend_meldings_apparaten:
+          name: Telefoon of tablet voor de melding
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        ochtend_acties:
+          name: Eigen acties (voor gevorderden)
+          description: "Extra acties voor dit tijdvak. Beschikbare variabele: {{ thuiskomer }}."
+          default: []
+          selector:
+            action: {}
+
+    middag:
+      name: Middag
+      icon: mdi:weather-sunny
+      description: Wat er gebeurt als iemand in de middag thuiskomt. Laat alles leeg als er niets moet gebeuren.
+      collapsed: true
+      input:
+        middag_lampen:
+          name: Lampen (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        middag_helderheid:
+          name: Helderheid van de lampen (%)
+          default: 80
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        middag_scene:
+          name: Scène (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: scene
+        middag_mediaspeler:
+          name: Mediaspeler voor muziek of radio (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: media_player
+        middag_media_id:
+          name: Wat er afgespeeld wordt (optioneel)
+          description: >-
+            Bijvoorbeeld een radiozender via Radio Browser
+            (media-source://radio_browser/...) of een afspeellijst. Laat leeg om
+            alleen het afspelen te hervatten.
+          default: ""
+          selector:
+            text: {}
+        middag_media_type:
+          name: Soort media
+          default: music
+          selector:
+            text: {}
+        middag_melding_tekst:
+          name: Tekst van de melding (optioneel)
+          description: >-
+            Laat leeg als je geen melding wilt. Je kunt sjablonen gebruiken,
+            bijvoorbeeld {{ thuiskomer }} voor de naam van wie thuiskomt.
+          default: ""
+          selector:
+            text:
+              multiline: true
+        middag_meldings_apparaten:
+          name: Telefoon of tablet voor de melding
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        middag_acties:
+          name: Eigen acties (voor gevorderden)
+          description: "Extra acties voor dit tijdvak. Beschikbare variabele: {{ thuiskomer }}."
+          default: []
+          selector:
+            action: {}
+
+    avond:
+      name: Avond
+      icon: mdi:weather-sunset-down
+      description: Wat er gebeurt als iemand in de avond thuiskomt. Laat alles leeg als er niets moet gebeuren.
+      collapsed: true
+      input:
+        avond_lampen:
+          name: Lampen (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        avond_helderheid:
+          name: Helderheid van de lampen (%)
+          default: 70
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        avond_scene:
+          name: Scène (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: scene
+        avond_mediaspeler:
+          name: Mediaspeler voor muziek of radio (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: media_player
+        avond_media_id:
+          name: Wat er afgespeeld wordt (optioneel)
+          description: >-
+            Bijvoorbeeld een radiozender via Radio Browser
+            (media-source://radio_browser/...) of een afspeellijst. Laat leeg om
+            alleen het afspelen te hervatten.
+          default: ""
+          selector:
+            text: {}
+        avond_media_type:
+          name: Soort media
+          default: music
+          selector:
+            text: {}
+        avond_melding_tekst:
+          name: Tekst van de melding (optioneel)
+          description: >-
+            Laat leeg als je geen melding wilt. Je kunt sjablonen gebruiken,
+            bijvoorbeeld {{ thuiskomer }} voor de naam van wie thuiskomt.
+          default: ""
+          selector:
+            text:
+              multiline: true
+        avond_meldings_apparaten:
+          name: Telefoon of tablet voor de melding
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        avond_acties:
+          name: Eigen acties (voor gevorderden)
+          description: "Extra acties voor dit tijdvak. Beschikbare variabele: {{ thuiskomer }}."
+          default: []
+          selector:
+            action: {}
+
+    nacht:
+      name: Nacht
+      icon: mdi:weather-night
+      description: Wat er gebeurt als iemand in de nacht thuiskomt. Laat alles leeg als er niets moet gebeuren.
+      collapsed: true
+      input:
+        nacht_lampen:
+          name: Lampen (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        nacht_helderheid:
+          name: Helderheid van de lampen (%)
+          default: 15
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        nacht_scene:
+          name: Scène (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: scene
+        nacht_mediaspeler:
+          name: Mediaspeler voor muziek of radio (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: media_player
+        nacht_media_id:
+          name: Wat er afgespeeld wordt (optioneel)
+          description: >-
+            Bijvoorbeeld een radiozender via Radio Browser
+            (media-source://radio_browser/...) of een afspeellijst. Laat leeg om
+            alleen het afspelen te hervatten.
+          default: ""
+          selector:
+            text: {}
+        nacht_media_type:
+          name: Soort media
+          default: music
+          selector:
+            text: {}
+        nacht_melding_tekst:
+          name: Tekst van de melding (optioneel)
+          description: >-
+            Laat leeg als je geen melding wilt. Je kunt sjablonen gebruiken,
+            bijvoorbeeld {{ thuiskomer }} voor de naam van wie thuiskomt.
+          default: ""
+          selector:
+            text:
+              multiline: true
+        nacht_meldings_apparaten:
+          name: Telefoon of tablet voor de melding
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        nacht_acties:
+          name: Eigen acties (voor gevorderden)
+          description: "Extra acties voor dit tijdvak. Beschikbare variabele: {{ thuiskomer }}."
+          default: []
+          selector:
+            action: {}
+
+    donker:
+      name: Alleen als het donker is
+      icon: mdi:brightness-4
+      description: Laat de lampen van de tijdvakken alleen aangaan als het donker is.
+      collapsed: true
+      input:
+        lampen_alleen_donker:
+          name: Lampen alleen aanzetten als het donker is
+          description: >-
+            Geldt voor de lampen van alle tijdvakken. Het is donker als de zon
+            onder de horizon is, of als de optionele lichtsensor onder de grens
+            zit.
+          default: false
+          selector:
+            boolean: {}
+        lichtsensor:
+          name: Lichtsensor (optioneel)
+          description: >-
+            Een lichtsensor (lx). Zit de gemeten lichtsterkte onder de grens,
+            dan geldt het als donker, ook overdag.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: illuminance
+        donker_grens:
+          name: Donker onder (lx)
+          default: 50
+          selector:
+            number:
+              min: 0
+              max: 10000
+              step: 1
+              unit_of_measurement: lx
+              mode: box
+
+    huisdier:
+      name: Huisdierenstand (optioneel)
+      icon: mdi:dog
+      description: >-
+        Zet de radio zacht aan als iedereen weg is, bijvoorbeeld voor een hond
+        die alleen thuis is. Let op: kies deze speaker niet bij 'Alles uit bij
+        vertrek', want die zet mediaspelers uit bij vertrek.
+      collapsed: true
+      input:
+        huisdier_speaker:
+          name: Speaker voor de huisdierenradio (optioneel)
+          description: Laat leeg als je de huisdierenstand niet gebruikt.
+          default: ""
+          selector:
+            entity:
+              domain: media_player
+        huisdier_zender:
+          name: Zender of media
+          description: >-
+            Bijvoorbeeld een rustige zender via Radio Browser:
+            media-source://radio_browser/ met daarachter het nummer van de
+            zender. Je kunt ook de directe stream-URL van een zender invullen.
+          default: ""
+          selector:
+            text: {}
+        huisdier_zender_type:
+          name: Soort media van de zender
+          default: music
+          selector:
+            text: {}
+        huisdier_volume:
+          name: Zacht volume (%)
+          default: 15
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        huisdier_wachttijd:
+          name: Wachttijd nadat iedereen weg is
+          default:
+            minutes: 10
+          selector:
+            duration: {}
+        huisdier_max_tijd:
+          name: Maximale tijd dat de radio aan blijft
+          description: >-
+            Na deze tijd gaat de radio uit, ook als er nog niemand thuis is.
+            Laat op 0 staan om de radio aan te laten tot iemand thuiskomt.
+          default:
+            hours: 0
+            minutes: 0
+            seconds: 0
+          selector:
+            duration: {}
+
+mode: parallel
+max: 10
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    id: thuis
+    entity_id: !input personen
+    to: home
+  - trigger: state
+    id: weg
+    entity_id: !input personen
+    to: not_home
+    for: !input huisdier_wachttijd
+  - trigger: homeassistant
+    id: start
+    event: start
+
+variables:
+  thuiskomer: ''
+  personen_in: !input personen
+  wie_start_in: !input wie_start
+  personen_lijst: >-
+    {{ personen_in if personen_in is iterable and personen_in is not string else ([personen_in] if personen_in else []) }}
+  speaker_in: !input huisdier_speaker
+  huisdier_actief: "{{ speaker_in | string | length > 0 }}"
+  max_tijd_in: !input huisdier_max_tijd
+  max_seconden: >-
+    {% set m = max_tijd_in if max_tijd_in is mapping else {} %}
+    {{ (m.get('hours', 0) | int) * 3600 + (m.get('minutes', 0) | int) * 60 + (m.get('seconds', 0) | int) }}
+  wacht_in: !input huisdier_wachttijd
+  wacht_seconden: >-
+    {% set m = wacht_in if wacht_in is mapping else {} %}
+    {{ (m.get('hours', 0) | int) * 3600 + (m.get('minutes', 0) | int) * 60 + (m.get('seconds', 0) | int) }}
+  huisdier_volume_in: !input huisdier_volume
+  in_ochtend_lampen: !input ochtend_lampen
+  in_ochtend_helderheid: !input ochtend_helderheid
+  in_ochtend_scene: !input ochtend_scene
+  in_ochtend_mediaspeler: !input ochtend_mediaspeler
+  in_ochtend_media_id: !input ochtend_media_id
+  in_ochtend_media_type: !input ochtend_media_type
+  in_ochtend_melding_tekst: !input ochtend_melding_tekst
+  in_ochtend_meldings_apparaten: !input ochtend_meldings_apparaten
+  in_middag_lampen: !input middag_lampen
+  in_middag_helderheid: !input middag_helderheid
+  in_middag_scene: !input middag_scene
+  in_middag_mediaspeler: !input middag_mediaspeler
+  in_middag_media_id: !input middag_media_id
+  in_middag_media_type: !input middag_media_type
+  in_middag_melding_tekst: !input middag_melding_tekst
+  in_middag_meldings_apparaten: !input middag_meldings_apparaten
+  in_avond_lampen: !input avond_lampen
+  in_avond_helderheid: !input avond_helderheid
+  in_avond_scene: !input avond_scene
+  in_avond_mediaspeler: !input avond_mediaspeler
+  in_avond_media_id: !input avond_media_id
+  in_avond_media_type: !input avond_media_type
+  in_avond_melding_tekst: !input avond_melding_tekst
+  in_avond_meldings_apparaten: !input avond_meldings_apparaten
+  in_nacht_lampen: !input nacht_lampen
+  in_nacht_helderheid: !input nacht_helderheid
+  in_nacht_scene: !input nacht_scene
+  in_nacht_mediaspeler: !input nacht_mediaspeler
+  in_nacht_media_id: !input nacht_media_id
+  in_nacht_media_type: !input nacht_media_type
+  in_nacht_melding_tekst: !input nacht_melding_tekst
+  in_nacht_meldings_apparaten: !input nacht_meldings_apparaten
+  t_ochtend_start: !input ochtend_start
+  t_ochtend_einde: !input ochtend_einde
+  t_middag_start: !input middag_start
+  t_middag_einde: !input middag_einde
+  t_avond_start: !input avond_start
+  t_avond_einde: !input avond_einde
+  t_nacht_start: !input nacht_start
+  t_nacht_einde: !input nacht_einde
+  iedereen_weg: >-
+    {{ personen_lijst | count > 0 and (personen_lijst | reject('is_state', 'not_home') | list | count == 0) }}
+  tijdvakken: >-
+    {% set ns = namespace(v=[]) %}
+    {% for t in [[t_ochtend_start, t_ochtend_einde], [t_middag_start, t_middag_einde], [t_avond_start, t_avond_einde], [t_nacht_start, t_nacht_einde]] %}
+      {% set a = (t[0] | string | trim).split(':') %}
+      {% set b = (t[1] | string | trim).split(':') %}
+      {% set sa = (a[0] | int) * 3600 + (a[1] | int) * 60 + ((a[2] | int) if a | count > 2 else 0) %}
+      {% set sb = (b[0] | int) * 3600 + (b[1] | int) * 60 + ((b[2] | int) if b | count > 2 else 0) %}
+      {% set ns.v = ns.v + [{'start': sa, 'einde': sb}] %}
+    {% endfor %}
+    {{ ns.v }}
+  vak_nu: >-
+    {% set nu = now().hour * 3600 + now().minute * 60 + now().second %}
+    {% set ns = namespace(vak='') %}
+    {% for v in tijdvakken %}
+      {% set naam = ['ochtend', 'middag', 'avond', 'nacht'][loop.index0] %}
+      {% if ns.vak == '' and v.start != v.einde %}
+        {% if v.start < v.einde %}
+          {% if nu >= v.start and nu < v.einde %}{% set ns.vak = naam %}{% endif %}
+        {% else %}
+          {% if nu >= v.start or nu < v.einde %}{% set ns.vak = naam %}{% endif %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.vak }}
+
+actions:
+  - choose:
+      # Iemand komt thuis
+      - conditions:
+          - condition: trigger
+            id: thuis
+          - condition: template
+            value_template: >-
+              {{ trigger.from_state is not none and trigger.from_state.state not in ['unavailable', 'unknown'] }}
+          - condition: template
+            value_template: >-
+              {% if wie_start_in == 'iedereen' %}
+                {{ true }}
+              {% else %}
+                {{ personen_lijst | reject('eq', trigger.entity_id) | select('is_state', 'home') | list | count == 0 }}
+              {% endif %}
+        sequence:
+          - variables:
+              thuiskomer: "{{ trigger.to_state.name }}"
+              vak: "{{ vak_nu }}"
+              lampen: >-
+                {% set l = {'ochtend': in_ochtend_lampen, 'middag': in_middag_lampen, 'avond': in_avond_lampen, 'nacht': in_nacht_lampen} %}
+                {% set x = l.get(vak, []) %}
+                {{ x if x is iterable and x is not string else ([x] if x else []) }}
+              helderheid: >-
+                {{ {'ochtend': in_ochtend_helderheid, 'middag': in_middag_helderheid, 'avond': in_avond_helderheid, 'nacht': in_nacht_helderheid}.get(vak, 100) }}
+              scene: >-
+                {{ {'ochtend': in_ochtend_scene, 'middag': in_middag_scene, 'avond': in_avond_scene, 'nacht': in_nacht_scene}.get(vak, '') | string }}
+              speler: >-
+                {{ {'ochtend': in_ochtend_mediaspeler, 'middag': in_middag_mediaspeler, 'avond': in_avond_mediaspeler, 'nacht': in_nacht_mediaspeler}.get(vak, '') | string }}
+              media_id: >-
+                {{ {'ochtend': in_ochtend_media_id, 'middag': in_middag_media_id, 'avond': in_avond_media_id, 'nacht': in_nacht_media_id}.get(vak, '') | string }}
+              media_type: >-
+                {{ {'ochtend': in_ochtend_media_type, 'middag': in_middag_media_type, 'avond': in_avond_media_type, 'nacht': in_nacht_media_type}.get(vak, 'music') | string }}
+              melding_tekst: >-
+                {{ {'ochtend': in_ochtend_melding_tekst, 'middag': in_middag_melding_tekst, 'avond': in_avond_melding_tekst, 'nacht': in_nacht_melding_tekst}.get(vak, '') | string }}
+              melders: >-
+                {% set m = {'ochtend': in_ochtend_meldings_apparaten, 'middag': in_middag_meldings_apparaten, 'avond': in_avond_meldings_apparaten, 'nacht': in_nacht_meldings_apparaten} %}
+                {% set x = m.get(vak, []) %}
+                {{ x if x is iterable and x is not string else ([x] if x else []) }}
+              alleen_donker: !input lampen_alleen_donker
+              lichtsensor_in: !input lichtsensor
+              donker_grens_in: !input donker_grens
+              is_donker: >-
+                {% set zon_onder = is_state('sun.sun', 'below_horizon') %}
+                {% set sensor_donker = (lichtsensor_in | string | length > 0) and is_number(states(lichtsensor_in)) and (states(lichtsensor_in) | float) < (donker_grens_in | float) %}
+                {{ zon_onder or sensor_donker }}
+
+          # Huisdierenradio eerst uit
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ huisdier_actief and states(speaker_in) not in ['off', 'unavailable', 'unknown', 'standby', 'idle'] }}
+            then:
+              - action: media_player.media_stop
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+              - action: media_player.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+              - delay:
+                  seconds: 1
+
+          # Lampen
+          - if:
+              - condition: template
+                value_template: "{{ lampen | count > 0 and (not alleen_donker or is_donker) }}"
+            then:
+              - action: light.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ lampen }}"
+                data:
+                  brightness_pct: "{{ helderheid }}"
+
+          # Scène
+          - if:
+              - condition: template
+                value_template: "{{ scene | length > 0 }}"
+            then:
+              - action: scene.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ scene }}"
+
+          # Muziek of radio
+          - if:
+              - condition: template
+                value_template: "{{ speler | length > 0 }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ media_id | length > 0 }}"
+                then:
+                  - action: media_player.turn_on
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ speler }}"
+                  - action: media_player.play_media
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ speler }}"
+                    data:
+                      media_content_id: "{{ media_id }}"
+                      media_content_type: "{{ media_type }}"
+                else:
+                  - action: media_player.media_play
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ speler }}"
+
+          # Melding
+          - if:
+              - condition: template
+                value_template: "{{ melding_tekst | trim | length > 0 and melders | count > 0 }}"
+            then:
+              # De tekst komt rechtstreeks uit de invoer, zodat sjablonen in de
+              # tekst pas hier worden ingevuld en {{ thuiskomer }} beschikbaar is.
+              - choose:
+                - conditions: "{{ vak == 'ochtend' }}"
+                  sequence:
+                    - action: notify.send_message
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ melders }}"
+                      data:
+                        title: Welkom thuis
+                        message: !input ochtend_melding_tekst
+                - conditions: "{{ vak == 'middag' }}"
+                  sequence:
+                    - action: notify.send_message
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ melders }}"
+                      data:
+                        title: Welkom thuis
+                        message: !input middag_melding_tekst
+                - conditions: "{{ vak == 'avond' }}"
+                  sequence:
+                    - action: notify.send_message
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ melders }}"
+                      data:
+                        title: Welkom thuis
+                        message: !input avond_melding_tekst
+                - conditions: "{{ vak == 'nacht' }}"
+                  sequence:
+                    - action: notify.send_message
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ melders }}"
+                      data:
+                        title: Welkom thuis
+                        message: !input nacht_melding_tekst
+
+          # Eigen acties
+          - choose:
+              - conditions: "{{ vak == 'ochtend' }}"
+                sequence: !input ochtend_acties
+              - conditions: "{{ vak == 'middag' }}"
+                sequence: !input middag_acties
+              - conditions: "{{ vak == 'avond' }}"
+                sequence: !input avond_acties
+              - conditions: "{{ vak == 'nacht' }}"
+                sequence: !input nacht_acties
+
+      # Huisdierenstand: iedereen is de wachttijd weg
+      - conditions:
+          - condition: trigger
+            id:
+              - weg
+              - start
+          - condition: template
+            value_template: "{{ huisdier_actief and iedereen_weg }}"
+        sequence:
+          - variables:
+              al_weg_seconden: >-
+                {% set ns = namespace(laatste=none) %}
+                {% for p in personen_lijst %}
+                  {% set s = states[p] %}
+                  {% if s is not none and (ns.laatste is none or s.last_changed > ns.laatste) %}
+                    {% set ns.laatste = s.last_changed %}
+                  {% endif %}
+                {% endfor %}
+                {{ (now() - ns.laatste).total_seconds() if ns.laatste is not none else 0 }}
+              al_aan: "{{ states(speaker_in) == 'playing' }}"
+          - if:
+              - condition: trigger
+                id: start
+              - condition: template
+                value_template: "{{ al_weg_seconden < wacht_seconden }}"
+            then:
+              - delay:
+                  seconds: "{{ (wacht_seconden - al_weg_seconden) | int }}"
+          - condition: template
+            value_template: "{{ iedereen_weg }}"
+          - if:
+              - condition: template
+                value_template: "{{ not (trigger.id == 'start' and al_aan) }}"
+            then:
+              - action: media_player.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+              - action: media_player.volume_set
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+                data:
+                  volume_level: "{{ (huisdier_volume_in | float) / 100 }}"
+              - action: media_player.play_media
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+                data:
+                  media_content_id: !input huisdier_zender
+                  media_content_type: !input huisdier_zender_type
+          - variables:
+              al_aan_seconden: >-
+                {% set s = states[speaker_in] %}
+                {{ (now() - s.last_changed).total_seconds() if (trigger.id == 'start' and al_aan and s is not none) else 0 }}
+          - if:
+              - condition: template
+                value_template: "{{ max_seconden > 0 and al_aan_seconden >= max_seconden }}"
+            then:
+              - action: media_player.media_stop
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+              - action: media_player.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: "{{ speaker_in }}"
+            else:
+              - if:
+                  - condition: template
+                    value_template: "{{ max_seconden > 0 }}"
+                then:
+                  - wait_for_trigger:
+                      - trigger: state
+                        entity_id: !input personen
+                        to: home
+                    timeout:
+                      seconds: "{{ (max_seconden - al_aan_seconden) | int }}"
+                    continue_on_timeout: true
+                  - if:
+                      - condition: template
+                        value_template: "{{ wait.trigger is none and iedereen_weg }}"
+                    then:
+                      - action: media_player.media_stop
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ speaker_in }}"
+                      - action: media_player.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ speaker_in }}"

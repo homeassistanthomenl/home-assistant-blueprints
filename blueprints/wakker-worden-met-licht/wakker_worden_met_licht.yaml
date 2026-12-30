@@ -1,0 +1,400 @@
+blueprint:
+  name: Wakker worden met licht
+  description: >-
+    Laat het slaapkamerlicht langzaam aangaan vóór je wekker afgaat. Het
+    startpunt is de sensor 'Volgende wekker' van de Home Assistant Companion-app
+    op een Android-telefoon. Je stelt in hoeveel minuten van tevoren het licht
+    begint, en het licht wordt in stappen helderder tot de wekkertijd. Optioneel
+    gaat de kleur mee van warm naar koel. Zet je het licht onderweg zelf uit,
+    dan stopt de opbouw. Op een iPhone geeft de Companion-app de volgende wekker
+    niet door. Gebruik dan een helper 'Datum en/of tijd' of een vaste wektijd.
+    Je kunt dagen van de week kiezen en het weklicht overslaan als niemand
+    thuis is.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/wakker-worden-met-licht/wakker_worden_met_licht.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    wekker:
+      name: Wekker
+      icon: mdi:alarm
+      description: >-
+        Kies waar de wekkertijd vandaan komt. Is de sensor 'Volgende wekker'
+        gekozen en heeft die een geldige tijd, dan geldt die. Anders geldt de
+        helper, en anders de vaste wektijd.
+      input:
+        wekker_sensor:
+          name: Sensor 'Volgende wekker' (Android)
+          description: >-
+            De sensor van de Companion-app op een Android-telefoon, bijvoorbeeld
+            sensor.mijn_telefoon_next_alarm. Staat er geen wekker, dan is deze
+            sensor 'unavailable' en start het weklicht niet via de telefoon.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: timestamp
+        wekker_helper:
+          name: Helper 'Datum en/of tijd' (optioneel)
+          description: >-
+            Een helper met een tijd, bijvoorbeeld om de wekker van een iPhone
+            via Opdrachten door te geven. Wordt gebruikt als de sensor geen
+            geldige tijd heeft.
+          default: ""
+          selector:
+            entity:
+              domain: input_datetime
+        vaste_tijd:
+          name: Vaste wektijd (optioneel)
+          description: >-
+            Een tijd zoals 07:00:00. Wordt gebruikt als de sensor en de helper
+            geen geldige tijd hebben.
+          default: ""
+          selector:
+            text: {}
+        minuten_vooraf:
+          name: Hoeveel minuten vóór de wekker begint het licht
+          description: De opbouw duurt even lang, zodat het licht op de wekkertijd op volle sterkte is.
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 120
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+    licht:
+      name: Licht
+      icon: mdi:weather-sunset-up
+      description: Kies de lampen en hoe het licht opbouwt.
+      input:
+        lampen:
+          name: Slaapkamerlampen
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        start_helderheid:
+          name: Helderheid bij de start (%)
+          default: 1
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        eind_helderheid:
+          name: Helderheid aan het einde (%)
+          default: 100
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        stappen:
+          name: Aantal stappen
+          description: In hoeveel stappen het licht van de starthelderheid naar de eindhelderheid gaat.
+          default: 20
+          selector:
+            number:
+              min: 2
+              max: 60
+              step: 1
+              mode: box
+        kleur_aanpassen:
+          name: Kleur van warm naar koel laten gaan
+          description: Werkt alleen bij lampen die de kleurtemperatuur kunnen aanpassen.
+          default: false
+          selector:
+            boolean: {}
+        warme_kleur:
+          name: Kleurtemperatuur bij de start (kelvin)
+          description: Lager is warmer. 2200 K is warm wit.
+          default: 2200
+          selector:
+            number:
+              min: 1500
+              max: 6500
+              step: 100
+              unit_of_measurement: K
+              mode: box
+        koele_kleur:
+          name: Kleurtemperatuur aan het einde (kelvin)
+          description: Hoger is koeler. 4500 K is koel wit.
+          default: 4500
+          selector:
+            number:
+              min: 1500
+              max: 6500
+              step: 100
+              unit_of_measurement: K
+              mode: box
+
+    voorwaarden:
+      name: Dagen en aanwezigheid
+      icon: mdi:calendar-week
+      description: Kies op welke dagen het weklicht werkt en of het overgeslagen wordt als niemand thuis is.
+      collapsed: true
+      input:
+        dagen:
+          name: Dagen van de week
+          description: >-
+            Het gaat om de dag waarop de wekker afgaat. Kies niets voor elke
+            dag.
+          default: []
+          selector:
+            select:
+              multiple: true
+              mode: list
+              options:
+                - label: Maandag
+                  value: "0"
+                - label: Dinsdag
+                  value: "1"
+                - label: Woensdag
+                  value: "2"
+                - label: Donderdag
+                  value: "3"
+                - label: Vrijdag
+                  value: "4"
+                - label: Zaterdag
+                  value: "5"
+                - label: Zondag
+                  value: "6"
+        overslaan_niemand_thuis:
+          name: Overslaan als niemand thuis is
+          default: false
+          selector:
+            boolean: {}
+        aanwezigheid:
+          name: Aanwezigheid (zone of persoon)
+          description: Standaard zone.home, die 0 is als niemand thuis is.
+          default: zone.home
+          selector:
+            entity:
+              domain:
+                - zone
+                - person
+
+mode: restart
+max_exceeded: silent
+
+trigger_variables:
+  sensor_trig: !input wekker_sensor
+  helper_trig: !input wekker_helper
+  vast_trig: !input vaste_tijd
+  vooraf_trig: !input minuten_vooraf
+
+triggers:
+  # Een template-trigger wordt bij elke wijziging van de wekker opnieuw
+  # berekend en daarnaast ongeveer elke minuut. Zo volgt de start een wekker
+  # die verandert of vervalt.
+  - trigger: template
+    id: start
+    value_template: >-
+      {% set s = sensor_trig | string %}
+      {% set h = helper_trig | string %}
+      {% set v = vast_trig | string | trim %}
+      {% set vooraf = vooraf_trig | int %}
+      {% set ns = namespace(dt=none) %}
+      {% if s | length > 0 and as_datetime(states(s)) is not none %}
+        {% set ns.dt = as_datetime(states(s)) | as_local %}
+      {% elif h | length > 0 and states(h) not in ['unavailable', 'unknown', ''] %}
+        {% set st = states[h] %}
+        {% if st.attributes.has_date %}
+          {% set ns.dt = as_datetime(states(h)) %}
+        {% else %}
+          {% set kandidaat = today_at(states(h)) %}
+          {% set ns.dt = kandidaat if kandidaat > now() - timedelta(minutes=1) else kandidaat + timedelta(days=1) %}
+        {% endif %}
+      {% elif v | length > 0 and today_at(v) is not none %}
+        {% set kandidaat = today_at(v) %}
+        {% set ns.dt = kandidaat if kandidaat > now() - timedelta(minutes=1) else kandidaat + timedelta(days=1) %}
+      {% endif %}
+      {% if ns.dt is none %}
+        {{ false }}
+      {% else %}
+        {% set begin = ns.dt - timedelta(minutes=vooraf) %}
+        {{ begin <= now() < ns.dt }}
+      {% endif %}
+
+variables:
+  sensor_in: !input wekker_sensor
+  helper_in: !input wekker_helper
+  vast_in: !input vaste_tijd
+  vooraf_in: !input minuten_vooraf
+  lampen_in: !input lampen
+  lampen_lijst: >-
+    {{ lampen_in if lampen_in is iterable and lampen_in is not string else ([lampen_in] if lampen_in else []) }}
+  dagen_in: !input dagen
+  dagen_lijst: >-
+    {{ (dagen_in if dagen_in is iterable and dagen_in is not string else ([dagen_in] if dagen_in else [])) | map('string') | list }}
+  overslaan_in: !input overslaan_niemand_thuis
+  aanwezigheid_in: !input aanwezigheid
+  niemand_thuis: >-
+    {% set s = states(aanwezigheid_in) %}
+    {% if aanwezigheid_in.startswith('zone.') %}
+      {{ is_number(s) and (s | float) == 0 }}
+    {% else %}
+      {{ s == 'not_home' }}
+    {% endif %}
+  bron: >-
+    {% set s = sensor_in | string %}
+    {% set h = helper_in | string %}
+    {% if s | length > 0 and as_datetime(states(s)) is not none %}
+      sensor
+    {% elif h | length > 0 and states(h) not in ['unavailable', 'unknown', ''] %}
+      helper
+    {% elif vast_in | string | trim | length > 0 %}
+      vast
+    {% else %}
+      geen
+    {% endif %}
+  wekker_nu: >-
+    {% set s = sensor_in | string %}
+    {% set h = helper_in | string %}
+    {% set v = vast_in | string | trim %}
+    {% set ns = namespace(dt=none) %}
+    {% if s | length > 0 and as_datetime(states(s)) is not none %}
+      {% set ns.dt = as_datetime(states(s)) | as_local %}
+    {% elif h | length > 0 and states(h) not in ['unavailable', 'unknown', ''] %}
+      {% set st = states[h] %}
+      {% if st.attributes.has_date %}
+        {% set ns.dt = as_datetime(states(h)) %}
+      {% else %}
+        {% set kandidaat = today_at(states(h)) %}
+        {% set ns.dt = kandidaat if kandidaat > now() - timedelta(minutes=1) else kandidaat + timedelta(days=1) %}
+      {% endif %}
+    {% elif v | length > 0 and today_at(v) is not none %}
+      {% set kandidaat = today_at(v) %}
+      {% set ns.dt = kandidaat if kandidaat > now() - timedelta(minutes=1) else kandidaat + timedelta(days=1) %}
+    {% endif %}
+    {{ ns.dt.isoformat() if ns.dt is not none else '' }}
+  stappen_in: !input stappen
+  start_h: !input start_helderheid
+  eind_h: !input eind_helderheid
+  kleur_in: !input kleur_aanpassen
+  warm_in: !input warme_kleur
+  koel_in: !input koele_kleur
+
+actions:
+  - condition: template
+    value_template: >-
+      {% set w = as_datetime(wekker_nu) %}
+      {% if bron == 'geen' or w is none %}
+        {{ false }}
+      {% else %}
+        {% set start = w - timedelta(minutes=vooraf_in | int) %}
+        {% set dag_ok = dagen_lijst | count == 0 or (w.weekday() | string) in dagen_lijst %}
+        {{ start <= now() + timedelta(seconds=90) and now() < w and dag_ok and not (overslaan_in and niemand_thuis) and lampen_lijst | count > 0 }}
+      {% endif %}
+
+  - variables:
+      wekker_bij_start: "{{ wekker_nu }}"
+      bron_bij_start: "{{ bron }}"
+      # Verdeel de tijd die nog over is tot de wekker over de stappen, zodat het
+      # licht ook bij een iets latere start op de wekkertijd op volle sterkte is.
+      stap_seconden: "{{ [((as_datetime(wekker_nu) - now()).total_seconds()) / (stappen_in | int), 1] | max | round(1) }}"
+      dimbaar: >-
+        {{ lampen_lijst | select('has_value') | reject('in', lampen_lijst | select('has_value') | select('is_state_attr', 'supported_color_modes', ['onoff']) | list) | list }}
+      aan_uit: >-
+        {{ lampen_lijst | select('has_value') | select('is_state_attr', 'supported_color_modes', ['onoff']) | list + (lampen_lijst | reject('has_value') | list) }}
+      met_kleur: >-
+        {% set ns = namespace(l=[]) %}{% for e in lampen_lijst | select('has_value') %}{% if 'color_temp' in (state_attr(e, 'supported_color_modes') or []) %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l }}
+
+  - repeat:
+      count: "{{ (stappen_in | int) + 1 }}"
+      sequence:
+        - variables:
+            doel_h: "{{ (start_h | float + (eind_h | float - start_h | float) * ((repeat.index - 1) / (stappen_in | int))) | round(0) }}"
+            doel_k: "{{ (warm_in | float + (koel_in | float - warm_in | float) * ((repeat.index - 1) / (stappen_in | int))) | round(0) }}"
+            bron: >-
+              {% set s = sensor_in | string %}
+              {% set h = helper_in | string %}
+              {% if s | length > 0 and as_datetime(states(s)) is not none %}
+                sensor
+              {% elif h | length > 0 and states(h) not in ['unavailable', 'unknown', ''] %}
+                helper
+              {% elif vast_in | string | trim | length > 0 %}
+                vast
+              {% else %}
+                geen
+              {% endif %}
+            wekker_nu: >-
+              {% set s = sensor_in | string %}
+              {% set h = helper_in | string %}
+              {% set v = vast_in | string | trim %}
+              {% set ns = namespace(dt=none) %}
+              {% if s | length > 0 and as_datetime(states(s)) is not none %}
+                {% set ns.dt = as_datetime(states(s)) | as_local %}
+              {% elif h | length > 0 and states(h) not in ['unavailable', 'unknown', ''] %}
+                {% set st = states[h] %}
+                {% if st.attributes.has_date %}
+                  {% set ns.dt = as_datetime(states(h)) %}
+                {% else %}
+                  {% set kandidaat = today_at(states(h)) %}
+                  {% set ns.dt = kandidaat if kandidaat > now() - timedelta(minutes=1) else kandidaat + timedelta(days=1) %}
+                {% endif %}
+              {% elif v | length > 0 and today_at(v) is not none %}
+                {% set kandidaat = today_at(v) %}
+                {% set ns.dt = kandidaat if kandidaat > now() - timedelta(minutes=1) else kandidaat + timedelta(days=1) %}
+              {% endif %}
+              {{ ns.dt.isoformat() if ns.dt is not none else '' }}
+
+        - if:
+            - condition: template
+              value_template: >-
+                {{ (repeat.index - 1) > 0 and lampen_lijst | count > 0 and (lampen_lijst | select('is_state', 'off') | list | count == lampen_lijst | count) }}
+          then:
+            - stop: Het licht is onderweg uitgezet, de opbouw stopt.
+
+        - if:
+            - condition: template
+              value_template: "{{ bron != bron_bij_start or wekker_nu != wekker_bij_start }}"
+          then:
+            - stop: De wekker is veranderd of vervallen, de opbouw stopt.
+
+        - if:
+            - condition: template
+              value_template: "{{ kleur_in and met_kleur | count > 0 }}"
+          then:
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: "{{ met_kleur }}"
+              data:
+                brightness_pct: "{{ doel_h }}"
+                color_temp_kelvin: "{{ doel_k }}"
+
+        - if:
+            - condition: template
+              value_template: "{{ dimbaar | reject('in', met_kleur if kleur_in else []) | list | count > 0 }}"
+          then:
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: "{{ dimbaar | reject('in', met_kleur if kleur_in else []) | list }}"
+              data:
+                brightness_pct: "{{ doel_h }}"
+
+        - if:
+            - condition: template
+              value_template: "{{ aan_uit | count > 0 and (repeat.index - 1) == 0 }}"
+          then:
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: "{{ aan_uit }}"
+
+        - if:
+            - condition: template
+              value_template: "{{ (repeat.index - 1) < (stappen_in | int) }}"
+          then:
+            - delay:
+                seconds: "{{ stap_seconden }}"

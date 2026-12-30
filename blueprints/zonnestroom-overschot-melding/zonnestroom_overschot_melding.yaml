@@ -1,0 +1,316 @@
+blueprint:
+  name: Zonnestroomoverschot-melding
+  description: >-
+    Stuurt een melding als je P1-meter een ingestelde tijd lang meer dan een
+    gekozen drempel teruglevert aan het net. Zo weet je dat het een goed moment
+    is om bijvoorbeeld de vaatwasser of de droger aan te zetten. Je krijgt
+    maximaal één melding per dag of per ingestelde periode, ook als Home
+    Assistant tussendoor opnieuw is gestart. Optioneel meldt de blueprint
+    alleen binnen een tijdvenster. Werkt met een netvermogensensor in watt of
+    kilowatt, en met sensoren waarbij een positieve waarde afname of juist
+    teruglevering betekent.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/zonnestroom-overschot-melding/zonnestroom_overschot_melding.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    meting:
+      name: Meting van de teruglevering
+      icon: mdi:transmission-tower-export
+      description: Kies de sensor van je P1-meter en geef aan hoe die de teruglevering weergeeft.
+      input:
+        net_sensor:
+          name: Netvermogensensor
+          description: >-
+            De sensor van je P1-meter die het actuele vermogen van en naar het
+            net laat zien, in watt (W) of kilowatt (kW). Kies je hieronder een
+            aparte terugleveringssensor, dan wordt deze sensor niet gebruikt.
+          selector:
+            entity:
+              domain: sensor
+              device_class: power
+        teken:
+          name: Wat betekent een positieve waarde?
+          description: >-
+            Bij de meeste P1-meters is een positieve waarde afname van het net
+            en een negatieve waarde teruglevering. Kijk op een zonnige dag in
+            Home Assistant welke kant jouw sensor op gaat.
+          default: positief_afname
+          selector:
+            select:
+              mode: list
+              options:
+                - label: Positief is afname van het net (negatief is teruglevering)
+                  value: positief_afname
+                - label: Positief is teruglevering aan het net
+                  value: positief_teruglevering
+        teruglever_sensor:
+          name: Aparte terugleveringssensor (optioneel)
+          description: >-
+            Alleen nodig als je P1-meter de teruglevering als aparte sensor
+            doorgeeft die 0 is zolang je stroom afneemt. Deze sensor gaat dan
+            voor de netvermogensensor en de tekeninstelling.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+              device_class: power
+
+    overschot:
+      name: Wanneer is er overschot
+      icon: mdi:solar-power-variant
+      description: Bepaal vanaf welke teruglevering en na hoe lang je een melding krijgt.
+      input:
+        drempel:
+          name: Drempel voor teruglevering (W)
+          description: >-
+            Er is overschot als er meer dan deze waarde wordt teruggeleverd.
+            Kies een waarde die past bij het apparaat dat je wilt starten,
+            bijvoorbeeld 1000 W voor een vaatwasser.
+          default: 1000
+          selector:
+            number:
+              min: 0
+              max: 20000
+              step: 50
+              unit_of_measurement: W
+              mode: box
+        minimale_duur:
+          name: Minimale duur van het overschot
+          description: >-
+            Zo lang moet er onafgebroken meer dan de drempel worden
+            teruggeleverd. Zo geeft een korte piek, bijvoorbeeld als er een wolk
+            wegtrekt, geen melding.
+          default:
+            minutes: 10
+          selector:
+            duration: {}
+
+    herhaling:
+      name: Hoe vaak een melding
+      icon: mdi:calendar-clock
+      description: Beperk het aantal meldingen en kies eventueel een tijdvenster.
+      input:
+        herhaalwijze:
+          name: Maximaal één melding
+          description: >-
+            Per dag betekent één melding per kalenderdag (van 00:00 tot 00:00).
+            Per periode betekent dat er na een melding minstens de ingestelde
+            tijd moet verstrijken.
+          default: per_dag
+          selector:
+            select:
+              mode: list
+              options:
+                - label: Eén keer per dag
+                  value: per_dag
+                - label: Eén keer per ingestelde periode
+                  value: per_periode
+        periode:
+          name: Periode tussen twee meldingen (alleen bij 'per ingestelde periode')
+          default:
+            hours: 6
+          selector:
+            duration: {}
+        tijdvenster_gebruiken:
+          name: Alleen melden binnen een tijdvenster
+          default: false
+          selector:
+            boolean: {}
+        venster_start:
+          name: Begin van het tijdvenster
+          description: Een tijdvenster mag over middernacht lopen, bijvoorbeeld van 22:00 tot 06:00.
+          default: "10:00:00"
+          selector:
+            time: {}
+        venster_einde:
+          name: Einde van het tijdvenster
+          default: "17:00:00"
+          selector:
+            time: {}
+
+    meldingen:
+      name: Meldingen
+      icon: mdi:bell-outline
+      description: Kies waar de melding naartoe gaat.
+      collapsed: true
+      input:
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          default: false
+          selector:
+            boolean: {}
+        apparaten_tip:
+          name: Apparaten die je kunt starten
+          description: Deze tekst staat in de melding, bijvoorbeeld 'de vaatwasser of de droger'.
+          default: de vaatwasser of de droger
+          selector:
+            text: {}
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Worden uitgevoerd nadat de melding is verstuurd. Beschikbare
+            variabele: {{ teruglevering_w }}.
+          default: []
+          selector:
+            action: {}
+
+mode: single
+max_exceeded: silent
+
+trigger_variables:
+  net_trig: !input net_sensor
+  terug_trig: !input teruglever_sensor
+  teken_trig: !input teken
+  drempel_trig: !input drempel
+  venster_trig: !input tijdvenster_gebruiken
+  start_trig: !input venster_start
+  einde_trig: !input venster_einde
+
+triggers:
+  - trigger: template
+    id: overschot
+    value_template: >-
+      {% set apart = (terug_trig | string | length > 0) %}
+      {% set bron = terug_trig if apart else net_trig %}
+      {% set ruw = states(bron) %}
+      {% if not is_number(ruw) %}
+        {{ false }}
+      {% else %}
+        {% set eenheid = state_attr(bron, 'unit_of_measurement') | string | lower | trim %}
+        {% set w = (ruw | float) * (1000 if eenheid == 'kw' else 1) %}
+        {% if apart or teken_trig == 'positief_teruglevering' %}
+          {% set terug = w %}
+        {% else %}
+          {% set terug = -w %}
+        {% endif %}
+        {% set ns = namespace(venster=true) %}
+        {% if venster_trig %}
+          {% set nu = now().strftime('%H:%M:%S') %}
+          {% set s = start_trig | string %}
+          {% set e = einde_trig | string %}
+          {% if s < e %}
+            {% set ns.venster = nu >= s and nu < e %}
+          {% elif s > e %}
+            {% set ns.venster = nu >= s or nu < e %}
+          {% endif %}
+        {% endif %}
+        {{ terug > (drempel_trig | float) and ns.venster }}
+      {% endif %}
+    for: !input minimale_duur
+
+variables:
+  net_sensor_in: !input net_sensor
+  teruglever_sensor_in: !input teruglever_sensor
+  teken_in: !input teken
+  drempel_in: !input drempel
+  herhaalwijze_in: !input herhaalwijze
+  periode_in: !input periode
+  tijdvenster_gebruiken_in: !input tijdvenster_gebruiken
+  venster_start_in: !input venster_start
+  venster_einde_in: !input venster_einde
+  meldings_apparaten_in: !input meldings_apparaten
+  stuur_ha_melding_in: !input stuur_ha_melding
+  apparaten_tip_in: !input apparaten_tip
+  teruglevering_w: >-
+    {% set apart = (teruglever_sensor_in | string | length > 0) %}
+    {% set bron = teruglever_sensor_in if apart else net_sensor_in %}
+    {% set ruw = states(bron) %}
+    {% if not is_number(ruw) %}
+      {{ none }}
+    {% else %}
+      {% set eenheid = state_attr(bron, 'unit_of_measurement') | string | lower | trim %}
+      {% set w = (ruw | float) * (1000 if eenheid == 'kw' else 1) %}
+      {% if apart or teken_in == 'positief_teruglevering' %}
+        {{ w }}
+      {% else %}
+        {{ -w }}
+      {% endif %}
+    {% endif %}
+  binnen_venster: >-
+    {% if not tijdvenster_gebruiken_in %}
+      {{ true }}
+    {% else %}
+      {% set nu = now().strftime('%H:%M:%S') %}
+      {% set s = venster_start_in | string %}
+      {% set e = venster_einde_in | string %}
+      {% if s < e %}
+        {{ nu >= s and nu < e }}
+      {% elif s > e %}
+        {{ nu >= s or nu < e }}
+      {% else %}
+        {{ true }}
+      {% endif %}
+    {% endif %}
+  periode_s: >-
+    {% set d = periode_in if periode_in is mapping else {} %}
+    {{ (d.get('hours', 0) | int(0)) * 3600 + (d.get('minutes', 0) | int(0)) * 60 + (d.get('seconds', 0) | int(0)) }}
+  mag_melden: >-
+    {% set lt = state_attr(this.entity_id, 'last_triggered') if this is defined and this.entity_id is defined else none %}
+    {% if lt is none or lt in ['unknown', 'unavailable'] %}
+      {{ true }}
+    {% elif herhaalwijze_in == 'per_periode' %}
+      {{ (now() - as_local(as_datetime(lt))).total_seconds() >= (periode_s | float) }}
+    {% else %}
+      {{ as_local(as_datetime(lt)).date() < now().date() }}
+    {% endif %}
+  teruglevering_tekst: >-
+    {% set w = (teruglevering_w | float(0)) | round(0) | int %}
+    {% if w >= 1000 %}
+      {{ '%.1f' | format(w / 1000) | replace('.', ',') }} kW
+    {% else %}
+      {{ w }} W
+    {% endif %}
+  melding_id: >-
+    zonnestroom_overschot_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ teruglevering_w is not none and (teruglevering_w | float) > (drempel_in | float)
+         and binnen_venster and mag_melden }}
+
+actions:
+  - variables:
+      melding_titel: "Zonnestroom overschot"
+      melding_bericht: >-
+        Je levert nu ongeveer {{ teruglevering_tekst }} terug aan het net. Dit is
+        een goed moment om {{ apparaten_tip_in }} aan te zetten.
+
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ melding_id }}"
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+          {{ lijst | count > 0 }}
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: !input meldings_apparaten
+        data:
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - sequence: !input extra_acties

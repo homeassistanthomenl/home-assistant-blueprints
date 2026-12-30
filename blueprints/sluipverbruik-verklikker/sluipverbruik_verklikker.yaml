@@ -1,0 +1,310 @@
+blueprint:
+  name: Sluipverbruik-verklikker
+  description: >-
+    Meet aan het einde van een instelbaar nachtvenster het basisverbruik van je
+    huis met een statistiekhelper op de netvermogensensor van je P1-meter. Ligt
+    dat sluipverbruik boven een drempel, of optioneel boven een normaal
+    sluipverbruik, dan krijg je een melding met een schatting van de kosten per
+    jaar. Werkt met sensoren in watt of kilowatt, en met sensoren waarbij een
+    positieve waarde afname of juist teruglevering betekent.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/sluipverbruik-verklikker/sluipverbruik_verklikker.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    meting:
+      name: Meting van het sluipverbruik
+      icon: mdi:power-sleep
+      description: >-
+        Kies de statistiekhelper die het nachtverbruik samenvat en geef aan hoe
+        je P1-meter het vermogen weergeeft.
+      input:
+        statistiek_sensor:
+          name: Statistiekhelper voor het nachtverbruik
+          description: >-
+            Een statistiekhelper die het laagste of gemiddelde vermogen van de
+            netvermogensensor over de lengte van het nachtvenster berekent.
+            Hoe je die aanmaakt, staat in de README.
+          selector:
+            entity:
+              domain: sensor
+              integration: statistics
+        soort_meting:
+          name: Wat berekent de statistiekhelper?
+          description: Kies wat je bij de statistiekhelper als statistisch kenmerk hebt ingesteld. Dit bepaalt alleen de tekst van de melding.
+          default: laagste
+          selector:
+            select:
+              mode: list
+              options:
+                - label: De laagste waarde
+                  value: laagste
+                - label: Het gemiddelde
+                  value: gemiddelde
+        teken:
+          name: Wat betekent een positieve waarde?
+          description: >-
+            Bij de meeste P1-meters is een positieve waarde afname van het net
+            en een negatieve waarde teruglevering. Dit geldt voor de sensor
+            waarop de statistiekhelper is gebaseerd.
+          default: positief_afname
+          selector:
+            select:
+              mode: list
+              options:
+                - label: Positief is afname van het net (negatief is teruglevering)
+                  value: positief_afname
+                - label: Positief is teruglevering aan het net
+                  value: positief_teruglevering
+
+    nachtvenster:
+      name: Nachtvenster
+      icon: mdi:weather-night
+      description: >-
+        Het venster waarin het huis normaal het minst verbruikt. De melding komt
+        aan het einde van dit venster.
+      input:
+        venster_start:
+          name: Begin van het nachtvenster
+          description: >-
+            Alleen ter informatie: de statistiekhelper kijkt aan het einde van
+            het venster terug over de ingestelde maximale leeftijd. Stel die
+            leeftijd in op de lengte van dit venster.
+          default: "01:00:00"
+          selector:
+            time: {}
+        venster_einde:
+          name: Einde van het nachtvenster (tijdstip van de controle)
+          default: "05:00:00"
+          selector:
+            time: {}
+
+    beoordeling:
+      name: Wanneer is het sluipverbruik te hoog
+      icon: mdi:gauge
+      description: Vergelijk met een vaste drempel en optioneel met een normaal sluipverbruik.
+      input:
+        drempel_gebruiken:
+          name: Vergelijken met een vaste drempel
+          default: true
+          selector:
+            boolean: {}
+        drempel:
+          name: Drempel voor sluipverbruik (W)
+          description: Er komt een melding als het sluipverbruik hoger is dan deze drempel.
+          default: 150
+          selector:
+            number:
+              min: 0
+              max: 5000
+              step: 5
+              unit_of_measurement: W
+              mode: box
+        normaal_sensor:
+          name: Normaal sluipverbruik (optioneel)
+          description: >-
+            Een sensor met het sluipverbruik dat voor jouw huis normaal is,
+            bijvoorbeeld een tweede statistiekhelper over meerdere dagen, of een
+            vaste waarde. Laat leeg om niet met normaal te vergelijken.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - sensor
+                - input_number
+        marge_normaal:
+          name: Marge boven normaal (W)
+          description: >-
+            Er komt een melding als het sluipverbruik meer dan deze marge boven
+            het normale sluipverbruik ligt.
+          default: 50
+          selector:
+            number:
+              min: 0
+              max: 5000
+              step: 5
+              unit_of_measurement: W
+              mode: box
+        altijd_melden:
+          name: Elke nacht een melding sturen, ook als het sluipverbruik normaal is
+          default: false
+          selector:
+            boolean: {}
+
+    kosten:
+      name: Kosten
+      icon: mdi:currency-eur
+      description: De stroomprijs voor de schatting van de kosten per jaar.
+      collapsed: true
+      input:
+        stroomprijs:
+          name: Stroomprijs per kWh (€)
+          default: 0.30
+          selector:
+            number:
+              min: 0
+              max: 2
+              step: 0.01
+              unit_of_measurement: "€/kWh"
+              mode: box
+
+    meldingen:
+      name: Meldingen
+      icon: mdi:bell-outline
+      description: Kies waar de melding naartoe gaat.
+      collapsed: true
+      input:
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          description: >-
+            Kies één of meer telefoons of tablets (Companion App) of andere
+            notificatie-entiteiten.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          default: false
+          selector:
+            boolean: {}
+        extra_acties:
+          name: Extra acties (voor gevorderden)
+          description: >-
+            Worden uitgevoerd nadat de melding is verstuurd. Beschikbare
+            variabelen: {{ sluipverbruik_w }} en {{ kosten_per_jaar }}.
+          default: []
+          selector:
+            action: {}
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: time
+    id: einde_nacht
+    at: !input venster_einde
+
+variables:
+  statistiek_sensor_in: !input statistiek_sensor
+  soort_meting_in: !input soort_meting
+  teken_in: !input teken
+  drempel_gebruiken_in: !input drempel_gebruiken
+  drempel_in: !input drempel
+  normaal_sensor_in: !input normaal_sensor
+  marge_normaal_in: !input marge_normaal
+  altijd_melden_in: !input altijd_melden
+  stroomprijs_in: !input stroomprijs
+  meldings_apparaten_in: !input meldings_apparaten
+  stuur_ha_melding_in: !input stuur_ha_melding
+  sluipverbruik_w: >-
+    {% set bron = statistiek_sensor_in %}
+    {% set ruw = states(bron) %}
+    {% if not is_number(ruw) %}
+      {{ none }}
+    {% else %}
+      {% set eenheid = state_attr(bron, 'unit_of_measurement') | string | lower | trim %}
+      {% set w = (ruw | float) * (1000 if eenheid == 'kw' else 1) %}
+      {% if teken_in == 'positief_teruglevering' %}
+        {% set w = -w %}
+      {% endif %}
+      {{ [w, 0] | max }}
+    {% endif %}
+  normaal_w: >-
+    {% set bron = normaal_sensor_in | string %}
+    {% if bron | length == 0 %}
+      {{ none }}
+    {% else %}
+      {% set ruw = states(bron) %}
+      {% if not is_number(ruw) %}
+        {{ none }}
+      {% else %}
+        {% set eenheid = state_attr(bron, 'unit_of_measurement') | string | lower | trim %}
+        {% set w = (ruw | float) * (1000 if eenheid == 'kw' else 1) %}
+        {% if teken_in == 'positief_teruglevering' %}
+          {% set w = -w %}
+        {% endif %}
+        {{ [w, 0] | max }}
+      {% endif %}
+    {% endif %}
+  boven_drempel: >-
+    {{ drempel_gebruiken_in and sluipverbruik_w is not none
+       and (sluipverbruik_w | float) > (drempel_in | float) }}
+  boven_normaal: >-
+    {{ normaal_w is not none and sluipverbruik_w is not none
+       and (sluipverbruik_w | float) > (normaal_w | float) + (marge_normaal_in | float) }}
+  kosten_per_jaar: >-
+    {{ (sluipverbruik_w | float(0)) * 8760 / 1000 * (stroomprijs_in | float(0)) }}
+  melding_id: >-
+    sluipverbruik_{{ this.entity_id | slugify if this is defined and this.entity_id is defined else 'standaard' }}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ sluipverbruik_w is not none and (altijd_melden_in or boven_drempel or boven_normaal) }}
+
+actions:
+  - variables:
+      watt_tekst: >-
+        {{ (sluipverbruik_w | float(0)) | round(0) | int }} W
+      normaal_tekst: >-
+        {{ (normaal_w | float(0)) | round(0) | int }} W
+      drempel_tekst: >-
+        {{ (drempel_in | float(0)) | round(0) | int }} W
+      kosten_tekst: >-
+        {% set centen = ((kosten_per_jaar | float(0)) * 100) | round(0) | int %}
+        {% set euros = centen // 100 %}
+        {% set rest = '%02d' | format(centen % 100) %}
+        {% set s = euros | string %}
+        {% set ns = namespace(uit='') %}
+        {% for i in range(s | length) %}
+          {% if i > 0 and (s | length - i) % 3 == 0 %}
+            {% set ns.uit = ns.uit ~ '.' %}
+          {% endif %}
+          {% set ns.uit = ns.uit ~ s[i] %}
+        {% endfor %}
+        € {{ ns.uit }},{{ rest }}
+      soort_tekst: >-
+        {{ 'laagste verbruik' if soort_meting_in == 'laagste' else 'gemiddelde verbruik' }}
+      melding_titel: >-
+        {% if boven_drempel or boven_normaal %}
+          Sluipverbruik is te hoog
+        {% else %}
+          Sluipverbruik vannacht
+        {% endif %}
+      melding_bericht: >-
+        {% set ns = namespace(redenen=[], tekst='') -%}
+        {% if boven_drempel %}{% set ns.redenen = ns.redenen + ['hoger dan de drempel van ' ~ drempel_tekst] %}{% endif -%}
+        {% if boven_normaal %}{% set ns.redenen = ns.redenen + ['hoger dan het normale sluipverbruik van ' ~ normaal_tekst] %}{% endif -%}
+        {% set ns.tekst = 'Het ' ~ soort_tekst ~ ' vannacht was ' ~ watt_tekst ~ '.' -%}
+        {% if ns.redenen | count > 0 %}{% set ns.tekst = ns.tekst ~ ' Dat is ' ~ (ns.redenen | join(' en ')) ~ '.' %}{% else %}{% set ns.tekst = ns.tekst ~ ' Dat is niet hoger dan verwacht.' %}{% endif -%}
+        {{ ns.tekst ~ ' Als dit verbruik het hele jaar zo blijft, kost dat ongeveer ' ~ kosten_tekst ~ ' per jaar.' }}
+
+  - if:
+      - condition: template
+        value_template: "{{ stuur_ha_melding_in }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ melding_id }}"
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - if:
+      - condition: template
+        value_template: >-
+          {% set lijst = meldings_apparaten_in if meldings_apparaten_in is iterable and meldings_apparaten_in is not string else ([meldings_apparaten_in] if meldings_apparaten_in else []) %}
+          {{ lijst | count > 0 }}
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: !input meldings_apparaten
+        data:
+          title: "{{ melding_titel }}"
+          message: "{{ melding_bericht }}"
+
+  - sequence: !input extra_acties

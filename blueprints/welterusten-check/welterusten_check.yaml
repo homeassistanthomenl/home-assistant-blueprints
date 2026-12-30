@@ -1,0 +1,362 @@
+blueprint:
+  name: Welterusten-check
+  description: >-
+    Zet de gekozen lampen en mediaspelers uit en vertelt je welke ramen of
+    deuren nog openstaan en welke sloten niet op slot zijn. Je start de check
+    met een knop, met een helper-knop, vanuit een script of dashboard, of met
+    een spraakzin zoals 'welterusten' of 'slaap lekker'. De melding komt via een
+    speaker, via je telefoon of via allebei, in natuurlijk Nederlands met
+    kloppend enkelvoud en meervoud. Is alles dicht, dan hoor je 'Alles is
+    dicht. Welterusten!'. Een sensor die niet bereikbaar is, telt niet als
+    dicht en wordt apart genoemd. Optioneel doet de blueprint de sloten dicht
+    en controleert daarna of dat gelukt is, en zet hij de thermostaat op de
+    nachttemperatuur.
+  domain: automation
+  author: Home Assistant Home
+  source_url: https://github.com/homeassistanthomenl/home-assistant-blueprints/blob/main/blueprints/welterusten-check/welterusten_check.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+
+  input:
+    starten:
+      name: Starten
+      icon: mdi:play-circle-outline
+      description: Kies hoe je de welterusten-check start. Je kunt meerdere manieren tegelijk gebruiken.
+      input:
+        knoppen:
+          name: Knoppen (optioneel)
+          description: >-
+            Een helper-knop, een knop-entiteit of een gebeurtenis-entiteit van
+            een draadloze knop. Je kunt de automatisering ook starten vanuit een
+            script of dashboard met de actie 'Automatisering starten'.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_button
+                - button
+                - event
+              multiple: true
+        spraak_gebruiken:
+          name: Starten met een spraakzin
+          default: true
+          selector:
+            boolean: {}
+        spraakzinnen:
+          name: Spraakzinnen
+          description: >-
+            Zinnen die de check starten via Assist. Schrijf ze zonder leestekens.
+            Je kunt ook varianten toevoegen, bijvoorbeeld 'welterusten allemaal'.
+          default:
+            - welterusten
+            - slaap lekker
+          selector:
+            text:
+              multiple: true
+
+    uitzetten:
+      name: Wat er uit moet
+      icon: mdi:power-plug-off-outline
+      description: Kies wat er bij het welterusten zeggen uit moet.
+      input:
+        lampen:
+          name: Lampen (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        mediaspelers:
+          name: Mediaspelers (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: media_player
+              multiple: true
+
+    controle:
+      name: Wat er gecontroleerd wordt
+      icon: mdi:door-closed
+      description: Kies de ramen, deuren en sloten die gecontroleerd worden.
+      input:
+        openingen:
+          name: Ramen en deuren (optioneel)
+          description: Raam- en deursensoren. 'Aan' betekent open.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+              multiple: true
+        sloten:
+          name: Sloten (optioneel)
+          default: []
+          selector:
+            entity:
+              domain: lock
+              multiple: true
+        sloten_dichtdoen:
+          name: Sloten dichtdoen en daarna controleren
+          description: >-
+            Sloten die niet op slot zijn, worden dichtgedaan. Na de wachttijd
+            controleert de blueprint opnieuw en meldt hij welke sloten nog niet
+            op slot zijn.
+          default: false
+          selector:
+            boolean: {}
+        slot_wachttijd:
+          name: Wachttijd na het dichtdoen van de sloten
+          default:
+            seconds: 10
+          selector:
+            duration: {}
+
+    melden:
+      name: Melden
+      icon: mdi:account-voice
+      description: Kies waar je de uitkomst hoort of leest.
+      input:
+        tts_entiteit:
+          name: Spraak-entiteit (optioneel)
+          description: De tekst-naar-spraak-entiteit, bijvoorbeeld van Google Translate of een andere spraakdienst.
+          default: ""
+          selector:
+            entity:
+              domain: tts
+        speakers:
+          name: Speakers (optioneel)
+          description: De speakers waarop de uitkomst wordt uitgesproken.
+          default: []
+          selector:
+            entity:
+              domain: media_player
+              multiple: true
+        spraak_volume:
+          name: Volume van de speakers bij het uitspreken (optioneel, %)
+          description: Laat leeg om het huidige volume van de speaker te gebruiken.
+          default: ""
+          selector:
+            text: {}
+        meldings_apparaten:
+          name: Telefoon of tablet voor meldingen
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        stuur_ha_melding:
+          name: Melding in Home Assistant tonen
+          default: false
+          selector:
+            boolean: {}
+
+    nacht:
+      name: Thermostaat (optioneel)
+      icon: mdi:thermostat
+      description: Zet de thermostaat op de nachttemperatuur.
+      collapsed: true
+      input:
+        thermostaat:
+          name: Thermostaat (optioneel)
+          default: ""
+          selector:
+            entity:
+              domain: climate
+        nachttemperatuur:
+          name: Nachttemperatuur (°C)
+          default: 16
+          selector:
+            number:
+              min: 5
+              max: 25
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+
+mode: single
+max_exceeded: silent
+
+trigger_variables:
+  knoppen_trig: !input knoppen
+  spraak_trig: !input spraak_gebruiken
+  zinnen_trig: !input spraakzinnen
+
+triggers:
+  # Een status-trigger kan geen lege lijst krijgen als er geen knop gekozen is.
+  # Daarom luisteren we naar statuswijzigingen en filteren we in de voorwaarden.
+  - trigger: event
+    event_type: state_changed
+    id: knop
+  - trigger: conversation
+    id: spraak
+    command: !input spraakzinnen
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.id == 'spraak' %}
+        {{ spraak_trig }}
+      {% else %}
+        {% set k = knoppen_trig if knoppen_trig is iterable and knoppen_trig is not string else ([knoppen_trig] if knoppen_trig else []) %}
+        {% set eid = trigger.event.data.entity_id %}
+        {% set oud = trigger.event.data.old_state %}
+        {% set nieuw = trigger.event.data.new_state %}
+        {{ eid in k and oud is not none and nieuw is not none and oud.state not in ['unavailable', 'unknown'] and nieuw.state not in ['unavailable', 'unknown'] and oud.state != nieuw.state }}
+      {% endif %}
+
+variables:
+  lampen_in: !input lampen
+  mediaspelers_in: !input mediaspelers
+  openingen_in: !input openingen
+  sloten_in: !input sloten
+  lampen_lijst: >-
+    {{ lampen_in if lampen_in is iterable and lampen_in is not string else ([lampen_in] if lampen_in else []) }}
+  media_lijst: >-
+    {{ mediaspelers_in if mediaspelers_in is iterable and mediaspelers_in is not string else ([mediaspelers_in] if mediaspelers_in else []) }}
+  openingen_lijst: >-
+    {{ openingen_in if openingen_in is iterable and openingen_in is not string else ([openingen_in] if openingen_in else []) }}
+  sloten_lijst: >-
+    {{ sloten_in if sloten_in is iterable and sloten_in is not string else ([sloten_in] if sloten_in else []) }}
+  sloten_dichtdoen_in: !input sloten_dichtdoen
+  thermostaat_in: !input thermostaat
+  tts_in: !input tts_entiteit
+  spraak_volume_in: !input spraak_volume
+  speakers_in: !input speakers
+  speakers_lijst: >-
+    {{ speakers_in if speakers_in is iterable and speakers_in is not string else ([speakers_in] if speakers_in else []) }}
+  melders_in: !input meldings_apparaten
+  melders_lijst: >-
+    {{ melders_in if melders_in is iterable and melders_in is not string else ([melders_in] if melders_in else []) }}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ lampen_lijst | count > 0 }}"
+    then:
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ lampen_lijst }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ media_lijst | count > 0 }}"
+    then:
+      - action: media_player.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ media_lijst }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ thermostaat_in | string | length > 0 and states(thermostaat_in) not in ['unavailable', 'unknown'] }}"
+    then:
+      - action: climate.set_temperature
+        continue_on_error: true
+        target:
+          entity_id: "{{ thermostaat_in }}"
+        data:
+          temperature: !input nachttemperatuur
+
+  - variables:
+      sloten_dicht_te_doen: >-
+        {{ sloten_lijst | reject('is_state', 'locked') | reject('is_state', 'unavailable') | reject('is_state', 'unknown') | list if sloten_dichtdoen_in else [] }}
+
+  - if:
+      - condition: template
+        value_template: "{{ sloten_dicht_te_doen | count > 0 }}"
+    then:
+      - action: lock.lock
+        continue_on_error: true
+        target:
+          entity_id: "{{ sloten_dicht_te_doen }}"
+      - delay: !input slot_wachttijd
+
+  - variables:
+      open_namen: >-
+        {% set ns = namespace(n=[]) %}{% for e in openingen_lijst %}{% if is_state(e, 'on') %}{% set ns.n = ns.n + [state_attr(e, 'friendly_name') or e] %}{% endif %}{% endfor %}{{ ns.n }}
+      onbekend_openingen: >-
+        {% set ns = namespace(n=[]) %}{% for e in openingen_lijst %}{% if not has_value(e) or states(e) not in ['on', 'off'] %}{% set ns.n = ns.n + [e] %}{% endif %}{% endfor %}{{ ns.n }}
+      slot_namen: >-
+        {% set ns = namespace(n=[]) %}{% for e in sloten_lijst %}{% if has_value(e) and states(e) not in ['locked', 'unavailable', 'unknown'] %}{% set ns.n = ns.n + [state_attr(e, 'friendly_name') or e] %}{% endif %}{% endfor %}{{ ns.n }}
+      onbekend_sloten: >-
+        {% set ns = namespace(n=[]) %}{% for e in sloten_lijst %}{% if not has_value(e) or states(e) in ['unavailable', 'unknown'] %}{% set ns.n = ns.n + [e] %}{% endif %}{% endfor %}{{ ns.n }}
+      onbekend_namen: >-
+        {% set ns = namespace(n=[]) %}{% for e in onbekend_openingen + onbekend_sloten %}{% set ns.n = ns.n + [(states[e].name if states[e] is not none else none) or e] %}{% endfor %}{{ ns.n }}
+      bericht: >-
+        {% macro opsomming(n) -%}
+          {%- if n | count == 1 -%}{{ n[0] }}
+          {%- elif n | count == 2 -%}{{ n[0] }} en {{ n[1] }}
+          {%- else -%}{{ n[:-1] | join(', ') }} en {{ n[-1] }}
+          {%- endif -%}
+        {%- endmacro %}
+        {% set zinnen = [] %}
+        {% if open_namen | count == 1 %}
+          {% set zinnen = zinnen + [opsomming(open_namen) ~ ' staat nog open.'] %}
+        {% elif open_namen | count > 1 %}
+          {% set zinnen = zinnen + [opsomming(open_namen) ~ ' staan nog open.'] %}
+        {% endif %}
+        {% if slot_namen | count == 1 %}
+          {% set zinnen = zinnen + [opsomming(slot_namen) ~ ' is niet op slot.'] %}
+        {% elif slot_namen | count > 1 %}
+          {% set zinnen = zinnen + [opsomming(slot_namen) ~ ' zijn niet op slot.'] %}
+        {% endif %}
+        {% if onbekend_namen | count == 1 %}
+          {% set zinnen = zinnen + ['Van ' ~ opsomming(onbekend_namen) ~ ' kan ik de status niet controleren.'] %}
+        {% elif onbekend_namen | count > 1 %}
+          {% set zinnen = zinnen + ['Van ' ~ opsomming(onbekend_namen) ~ ' kan ik de status niet controleren.'] %}
+        {% endif %}
+        {% if zinnen | count == 0 %}
+          Alles is dicht. Welterusten!
+        {% else %}
+          {{ zinnen | join(' ') }} Welterusten!
+        {% endif %}
+
+  - if:
+      - condition: template
+        value_template: "{{ tts_in | string | length > 0 and speakers_lijst | count > 0 }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ spraak_volume_in | string | trim | length > 0 and is_number(spraak_volume_in) }}"
+        then:
+          - action: media_player.volume_set
+            continue_on_error: true
+            target:
+              entity_id: "{{ speakers_lijst }}"
+            data:
+              volume_level: "{{ (spraak_volume_in | float) / 100 }}"
+      - action: tts.speak
+        continue_on_error: true
+        target:
+          entity_id: "{{ tts_in }}"
+        data:
+          media_player_entity_id: "{{ speakers_lijst }}"
+          message: "{{ bericht }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ melders_lijst | count > 0 }}"
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          entity_id: "{{ melders_lijst }}"
+        data:
+          title: Welterusten-check
+          message: "{{ bericht }}"
+
+  - if:
+      - condition: template
+        value_template: !input stuur_ha_melding
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: welterusten_check
+          title: Welterusten-check
+          message: "{{ bericht }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ trigger.id == 'spraak' }}"
+    then:
+      - set_conversation_response: "{{ bericht }}"
